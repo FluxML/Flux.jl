@@ -488,10 +488,16 @@ end
 end
 
 @testset "normalisation accepts mixed keyword types" begin
-  @testset for (norm, args) in ((BatchNorm, (4,)), (InstanceNorm, (4,)), (GroupNorm, (4, 2)))
-    @test norm(args...; eps=1e-3).ϵ == 1e-3
-    @test norm(args...; momentum=0.01).momentum == 0.01
-    @test norm(args...; momentum=1).momentum == 1
+  x = rand(Float32, 3, 3, 4, 2)
+  @testset for (layer, args) in ((BatchNorm, (4,)), (InstanceNorm, (4,)), (GroupNorm, (4, 2)))
+    m = layer(args...; eps=1e-3)
+    @test m.ϵ === 1e-3
+    @test m.momentum === 0.1f0
+    m = layer(args...; momentum=0.01)
+    @test m.momentum === 0.01
+    @test m.ϵ === 1f-5
+    @test layer(args...; momentum=1).momentum === 1
+    @test eltype(trainmode!(m)(x)) == Float32
   end
 end
 

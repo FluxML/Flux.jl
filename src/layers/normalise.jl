@@ -267,14 +267,14 @@ julia> isapprox(std(m(xs)), 1, atol=0.1) && std(xs) != std(m(xs))
 true
 ```
 """
-mutable struct BatchNorm{F,V,N,W}
+mutable struct BatchNorm{F,V,N,M,W}
   λ::F  # activation function
   β::V  # bias
   γ::V  # scale
   μ::W     # moving mean
   σ²::W    # moving var
   ϵ::N
-  momentum::N
+  momentum::M
   affine::Bool
   track_stats::Bool
   active::Union{Bool, Nothing}
@@ -292,7 +292,6 @@ function BatchNorm(chs::Int, λ=identity;
   μ = track_stats ? zeros32(chs) : nothing
   σ² = track_stats ? ones32(chs) : nothing
 
-  eps, momentum = promote(eps, momentum)
   return BatchNorm(λ, β, γ,
             μ, σ², eps, momentum,
             affine, track_stats,
@@ -375,14 +374,14 @@ julia> isapprox(std(y, dims=1:2), ones(1, 1, 3, 2), atol=0.2) && std(y, dims=1:2
 true
 ```
 """
-mutable struct InstanceNorm{F,V,N,W}
+mutable struct InstanceNorm{F,V,N,M,W}
   λ::F  # activation function
   β::V  # bias
   γ::V  # scale
   μ::W  # moving mean
   σ²::W  # moving var
   ϵ::N
-  momentum::N
+  momentum::M
   affine::Bool
   track_stats::Bool
   active::Union{Bool, Nothing}
@@ -399,7 +398,6 @@ function InstanceNorm(chs::Int, λ=identity;
   μ = track_stats ? zeros32(chs) : nothing
   σ² = track_stats ? ones32(chs) : nothing
 
-  eps, momentum = promote(eps, momentum)
   return InstanceNorm(λ, β, γ,
             μ, σ², eps, momentum,
             affine, track_stats,
@@ -468,7 +466,7 @@ julia> isapprox(std(y[:, :, 3:4, 2]), 1, atol=0.1) && std(xs[:, :, 3:4, 2]) != s
 true
 ```
 """
-mutable struct GroupNorm{F,V,N}
+mutable struct GroupNorm{F,V,N,M}
   G::Int  # number of groups
   λ::F  # activation function
   β::V  # bias
@@ -476,7 +474,7 @@ mutable struct GroupNorm{F,V,N}
   μ::Nothing     # moving mean
   σ²::Nothing    # moving std
   ϵ::N
-  momentum::N
+  momentum::M
   affine::Bool
   track_stats::Bool
   active::Union{Bool, Nothing}
@@ -498,7 +496,6 @@ function GroupNorm(chs::Int, G::Int, λ=identity;
   σ² = nothing
   track_stats = false
 
-  eps, momentum = promote(eps, momentum)
   return GroupNorm(G, λ,
             β, γ,
             μ, σ²,
