@@ -4,6 +4,8 @@ See also [github's page](https://github.com/FluxML/Flux.jl/releases) for a compl
 
 ## Unreleased
 
+- `RNN`, `LSTM`, `GRU`, `GRUv3` and `Recurrence` accept a sequence of length 0. They threw a `BoundsError`; now the output is empty along the time dimension, e.g. size `(out, 0, batch)` for an input of size `(in, 0, batch)`, and the returned state is the one passed in ([#2822](https://github.com/FluxML/Flux.jl/issues/2822)).
+
 ## v0.16.16 (29 November 2026)
 
 - `Flux.setup(f, model)` gives each trainable array `x` its own rule `f(kp, x)`, where `kp` is the `KeyPath` of `x` in the model, as in `trainables(model; path = true)`. For example, `Flux.setup((kp, x) -> AdamW(lambda = ndims(x) == 1 ? 0 : 0.1), model)` turns off weight decay for vectors such as biases. Flux now requires Optimisers 0.4.13 ([#2851](https://github.com/FluxML/Flux.jl/issues/2851)).

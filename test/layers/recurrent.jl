@@ -392,6 +392,34 @@ end
     end
 end
 
+@testset "sequence of length 0" begin
+    # https://github.com/FluxML/Flux.jl/issues/2822
+    for rnn in [RNN(2 => 3), LSTM(2 => 3), GRU(2 => 3), GRUv3(2 => 3)]
+        @test size(rnn(rand(Float32, 2, 0))) == (3, 0)
+        @test rnn(rand(Float32, 2, 0, 4)) isa Array{Float32, 3}
+        @test size(rnn(rand(Float32, 2, 0, 4))) == (3, 0, 4)
+        @test size(Recurrence(rnn.cell)(rand(Float32, 2, 0, 4))) == (3, 0, 4)
+        @inferred rnn(rand(Float32, 2, 0, 4))
+    end
+
+    # the state is returned unchanged
+    h = rand(Float32, 3, 4)
+    y, h2 = RNN(2 => 3; return_state = true)(rand(Float32, 2, 0, 4), h)
+    @test size(y) == (3, 0, 4)
+    @test h2 == h
+    hc = (rand(Float32, 3, 4), rand(Float32, 3, 4))
+    y, hc2 = LSTM(2 => 3; return_state = true)(rand(Float32, 2, 0, 4), hc)
+    @test size(y) == (3, 0, 4)
+    @test hc2 == hc
+
+    # nothing flows back through the empty output, the state passes straight through
+    x = rand(Float32, 2, 0, 4)
+    m = RNN(2 => 3; return_state = true)
+    @test Zygote.gradient(h -> sum(m(x, h)[2]), h)[1] == ones(Float32, 3, 4)
+    lstm = LSTM(2 => 3)
+    @test Zygote.gradient(x -> sum(lstm(x)), x)[1] === nothing
+end
+
 @testset "type stability" begin
     for rnn in [RNN(2 => 3), LSTM(2 => 3), GRU(2 => 3), GRUv3(2 => 3)]
         @inferred rnn.cell(rand(Float32, 2, 4))

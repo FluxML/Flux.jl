@@ -1,5 +1,6 @@
 function scan(cell, x, state)
   xs = eachslice(x, dims = 2)
+  isempty(xs) && return _scan_empty(cell, x, state), state
   # the first step is peeled off to give `y` a concrete element type
   yt, state = cell(first(xs), state)
   y = [yt]
@@ -8,6 +9,17 @@ function scan(cell, x, state)
     y = vcat(y, [yt])
   end
   return stack(y, dims = 2), state
+end
+
+# A sequence with no time steps gives an empty output and leaves the state alone.
+# We still need the output's type and size, so the cell is run once on a zero
+# input step and only that information is kept.
+function _scan_empty(cell, x, state)
+  ChainRulesCore.@ignore_derivatives begin
+    x1 = fill!(similar(x, size(x, 1), size(x)[3:end]...), 0)
+    yt, _ = cell(x1, state)
+    similar(yt, size(yt, 1), 0, size(yt)[2:end]...)
+  end
 end
 
 # Like `chunk(x, n; dims = 1)` but type stable (JuliaML/MLUtils.jl#260), returning a tuple of views.
