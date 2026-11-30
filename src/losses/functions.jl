@@ -451,7 +451,10 @@ function kldivergence(ŷ, y; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
   _check_sizes(ŷ, y)
   # Reduce entropy and cross-entropy by `dims`, then aggregate their per-dims
   # KL values once. Use crossentropy to retain its one-hot label fast path.
-  entropy = sum(xlogx.(y); dims = dims)
+  # For a Bool or integer target (e.g. one-hot) `xlogx.(y)` is Float64, which would
+  # promote the loss, so compute the entropy in the float type of ŷ instead.
+  ylogy = eltype(y) <: AbstractFloat ? xlogx.(y) : xlogx.(float(eltype(ŷ)).(y))
+  entropy = sum(ylogy; dims = dims)
   cross_entropy = crossentropy(ŷ, y; dims, agg = identity, eps)
   agg(entropy .+ cross_entropy)
 end

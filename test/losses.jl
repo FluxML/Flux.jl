@@ -220,6 +220,17 @@ y = [1 2 3]
   hot = onehotbatch([1, 2], 1:2)
   p_hot = Float32[0.8 0.2; 0.2 0.8]
   @test Flux.kldivergence(p_hot, hot) ≈ Flux.crossentropy(p_hot, hot)
+
+  # A Bool or integer target should not promote the loss to Float64, see #2859
+  @test Flux.kldivergence(p_hot, hot) isa Float32
+  @test Flux.kldivergence(p_hot, Bool.(hot)) isa Float32
+  @test Flux.kldivergence(p_hot, Int.(hot)) isa Float32
+  @test Flux.kldivergence(Float16.(p_hot), hot) isa Float32  # like crossentropy, via _upcast
+  @test Flux.kldivergence(Float64.(p_hot), hot) isa Float64
+  @test Flux.kldivergence(p_hot, Bool.(hot)) ≈ Flux.kldivergence(p_hot, Float32.(hot))
+  @test Flux.kldivergence(p_hot, hot; agg = identity) isa Matrix{Float32}
+  @test gradient(p -> Flux.kldivergence(p, hot), p_hot)[1] ≈
+        gradient(p -> Flux.kldivergence(p, Float32.(hot)), p_hot)[1]
 end
 
 y = [1 2 3 4]
