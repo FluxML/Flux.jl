@@ -65,6 +65,12 @@ ChainRulesCore.@non_differentiable _check_sizes(ŷ::Any, y::Any)
 _sumall(x::AbstractArray) = sum(x; dims = ntuple(identity, Val(ndims(x))))
 _sumall(x) = x
 
+# A bare integer target for crossentropy is the class label of one sample, the same as `fill(y)`.
+# A Bool is left alone, as `true`/`false` is more likely meant as a dense target.
+_scalar_label(y::Integer) = fill(y)
+_scalar_label(y::Bool) = y
+_scalar_label(y) = y
+
 # Whether `y` holds class labels for `ŷ` along `dims` rather than having the size of `ŷ`: an
 # integer array with dimension `dims` dropped, or a one-hot array along `dims == 1`.
 _islabels(ŷ, y, dims) = false
@@ -116,3 +122,4 @@ _check_label_values(y, C) = all(l -> 1 <= l <= C, y) || throw(ArgumentError(
 
 ChainRulesCore.@non_differentiable _islabels(::Any...)
 ChainRulesCore.@non_differentiable _label_indices(::Any...)
+ChainRulesCore.@non_differentiable _scalar_label(::Integer)
