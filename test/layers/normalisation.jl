@@ -487,6 +487,25 @@ end
   @test_throws Exception GroupNorm(5, 5; active=:something_else)
 end
 
+@testset "normalisation accepts mixed keyword types" begin
+  @testset for (layer, args) in ((BatchNorm, (4,)), (InstanceNorm, (4,)), (GroupNorm, (4, 2)))
+    m = layer(args...; eps=1e-3)
+    @test m.ϵ === 1e-3
+    @test m.momentum === 0.1f0
+    m = layer(args...; momentum=0.01)
+    @test m.momentum === 0.01
+    @test m.ϵ === 1f-5
+    @test layer(args...; momentum=1).momentum === 1
+    # a Float64 momentum or eps changes neither the output type nor the running statistics
+    for T in (Float16, Float32, Float64)
+      x = rand(T, 3, 3, 4, 2)
+      @test eltype(trainmode!(m)(x)) == T
+      @test eltype(testmode!(m)(x)) == T
+    end
+    isnothing(m.μ) || @test eltype(m.μ) == eltype(m.σ²) == Float32
+  end
+end
+
 @testset "norm layers with too few dimensions" begin
   # channels are along ndims(x)-1, so a vector has none, and the error should say so
   for (m, d, x) in ((BatchNorm(3), 2, rand(Float32, 3)),
