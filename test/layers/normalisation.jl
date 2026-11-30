@@ -488,7 +488,6 @@ end
 end
 
 @testset "normalisation accepts mixed keyword types" begin
-  x = rand(Float32, 3, 3, 4, 2)
   @testset for (layer, args) in ((BatchNorm, (4,)), (InstanceNorm, (4,)), (GroupNorm, (4, 2)))
     m = layer(args...; eps=1e-3)
     @test m.ϵ === 1e-3
@@ -497,7 +496,13 @@ end
     @test m.momentum === 0.01
     @test m.ϵ === 1f-5
     @test layer(args...; momentum=1).momentum === 1
-    @test eltype(trainmode!(m)(x)) == Float32
+    # a Float64 momentum or eps changes neither the output type nor the running statistics
+    for T in (Float16, Float32, Float64)
+      x = rand(T, 3, 3, 4, 2)
+      @test eltype(trainmode!(m)(x)) == T
+      @test eltype(testmode!(m)(x)) == T
+    end
+    isnothing(m.μ) || @test eltype(m.μ) == eltype(m.σ²) == Float32
   end
 end
 
