@@ -4,6 +4,7 @@ See also [github's page](https://github.com/FluxML/Flux.jl/releases) for a compl
 
 ## Unreleased
 
+- `outputsize` and `@autosize` work with `Upsample(:bilinear)` and `Upsample(:trilinear)`. They threw a `MethodError` for `round(::Nil, ...)` from NNlib's `upsample_linear` kernel (or a `KernelException` hiding it) ([#2854](https://github.com/FluxML/Flux.jl/issues/2854)).
 - `outputsize` and `@autosize` work with an active `AlphaDropout` (built with `active = true`, or after `trainmode!`). They threw `MethodError: Flux.NilNumber.Nil(::Flux.NilNumber.Nil) is ambiguous`; `Nil(::Nil)` now returns `nil` ([#2862](https://github.com/FluxML/Flux.jl/issues/2862)).
 
 ## v0.16.16 (29 November 2026)
