@@ -28,6 +28,7 @@ rng = MersenneTwister(2860)
 
 is_a_before_b(sequence) = findfirst(==(token_id["A"]), sequence) < findfirst(==(token_id["B"]), sequence)
 
+# Label 1 means B comes first; label 2 means A comes first.
 function sample_sequences(n_per_class, rng)
     sequences_by_order = [Vector{Vector{Int}}(), Vector{Vector{Int}}()]
     seen = Set{NTuple{8, Int}}()
@@ -41,7 +42,6 @@ function sample_sequences(n_per_class, rng)
         end
         push!(seen, key)
 
-        # Label 1 means B comes first; label 2 means A comes first.
         label = is_a_before_b(sequence) ? 2 : 1
         if length(sequences_by_order[label]) < n_per_class
             push!(sequences_by_order[label], sequence)
