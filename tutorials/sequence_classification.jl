@@ -26,34 +26,32 @@ n_per_class = 600
 Random.seed!(2860)
 rng = MersenneTwister(2860)
 
-function sample_sequences(n, a_before_b, rng)
-    sequences = Vector{Vector{Int}}()
+is_a_before_b(sequence) = findfirst(==(token_id["A"]), sequence) < findfirst(==(token_id["B"]), sequence)
+
+function sample_sequences(n_per_class, rng)
+    sequences_by_order = [Vector{Vector{Int}}(), Vector{Vector{Int}}()]
     seen = Set{NTuple{8, Int}}()
-    distractors = [token_id["C"], token_id["C"], token_id["D"], token_id["D"], token_id["E"], token_id["E"]]
+    token_multiset = [token_id["A"], token_id["B"], token_id["C"], token_id["C"], token_id["D"], token_id["D"], token_id["E"], token_id["E"]]
 
-    while length(sequences) < n
-        positions = randperm(rng, sequence_length)[1:2]
-        a_position, b_position = a_before_b ? (positions[1], positions[2]) : (positions[2], positions[1])
-        sequence = zeros(Int, sequence_length)
-        sequence[a_position] = token_id["A"]
-        sequence[b_position] = token_id["B"]
-        distractor_positions = [i for i in 1:sequence_length if i != a_position && i != b_position]
-        shuffled_distractors = shuffle(rng, distractors)
-        sequence[distractor_positions] = shuffled_distractors
-
+    while minimum(length.(sequences_by_order)) < n_per_class
+        sequence = shuffle(rng, token_multiset)
         key = Tuple(sequence)
-        if !(key in seen)
-            push!(seen, key)
-            push!(sequences, sequence)
+        if key in seen
+            continue
+        end
+        push!(seen, key)
+
+        # Label 1 means B comes first; label 2 means A comes first.
+        label = is_a_before_b(sequence) ? 2 : 1
+        if length(sequences_by_order[label]) < n_per_class
+            push!(sequences_by_order[label], sequence)
         end
     end
 
-    return sequences
+    return sequences_by_order[2], sequences_by_order[1]
 end
 
-a_before_b = sample_sequences(n_per_class, true, rng)
-b_before_a = sample_sequences(n_per_class, false, rng)
-is_a_before_b(sequence) = findfirst(==(token_id["A"]), sequence) < findfirst(==(token_id["B"]), sequence)
+a_before_b, b_before_a = sample_sequences(n_per_class, rng)
 @assert all(is_a_before_b, a_before_b)
 @assert all(sequence -> !is_a_before_b(sequence), b_before_a)
 n_train = 480
