@@ -22,8 +22,43 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  tutorials:
+    name: Tutorial ${{ matrix.tutorial }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tutorial: [image_classification, tabular_data, sequence_classification]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - uses: actions/cache@v4
+        if: matrix.tutorial == 'image_classification'
+        with:
+          path: ~/.julia/datadeps/FashionMNIST
+          key: fashionmnist-data-v1
+      - name: Run tutorial and generate documentation
+        run: |
+          julia --project=tutorials/${{ matrix.tutorial }} -e '
+            using Pkg
+            Pkg.instantiate()
+            using Literate
+            Literate.markdown("tutorials/${{ matrix.tutorial }}.jl", "docs/src/tutorials";
+              execute=true, flavor=Literate.CommonMarkFlavor())
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tutorial-${{ matrix.tutorial }}
+          path: docs/src/tutorials/${{ matrix.tutorial }}*
+          if-no-files-found: error
+
   docs:
     name: Documentation
+    needs: tutorials
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -31,6 +66,11 @@ jobs:
         with:
           version: '1'
       - uses: julia-actions/cache@v3
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tutorial-*
+          merge-multiple: true
+          path: docs/src/tutorials
       - name: Install dependencies
         run: julia --project=docs -e 'using Pkg; Pkg.instantiate()'
       - name: Build and deploy

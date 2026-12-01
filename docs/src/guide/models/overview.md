@@ -97,6 +97,8 @@ julia> using Flux: train!
 julia> opt = Descent()
 Descent(0.1f0)
 
+julia> opt_state = Flux.setup(opt, predict);
+
 julia> data = [(x_train, y_train)]
 1-element Vector{Tuple{Matrix{Int64}, Matrix{Int64}}}:
  ([0 1 … 4 5], [2 6 … 18 22])
@@ -121,7 +123,7 @@ Flux will adjust predictions by iteratively changing these parameters according 
 This optimiser implements the classic gradient descent strategy. Now improve the parameters of the model with a call to [`Flux.train!`](@ref) like this:
 
 ```jldoctest overview
-julia> train!(loss, predict, data, opt)
+julia> train!(loss, predict, data, opt_state)
 ```
 
 And check the loss:
@@ -146,7 +148,7 @@ In the previous section, we made a single call to `train!` which iterates over t
 
 ```jldoctest overview; filter = r"[+-]?([0-9]*[.])?[0-9]+(f[+-]*[0-9])?"
 julia> for epoch in 1:200
-         train!(loss, predict, data, opt)
+         train!(loss, predict, data, opt_state)
        end
 
 julia> loss(predict, x_train, y_train)
@@ -178,7 +180,7 @@ First, we gathered real-world data into the variables `x_train`, `y_train`, `x_t
 
 Then, we built a single input, single output predictive model, `predict = Dense(1 => 1)`. The initial predictions weren't accurate, because we had not trained the model yet.
 
-After building the model, we trained it with `train!(loss, predict, data, opt)`. The loss function is first, followed by the model itself, the training data, and the `Descent` optimiser provided by Flux. We ran the training step once, and observed that the parameters changed and the loss went down. Then, we ran the `train!` many times to finish the training process.
+After building the model, we initialized optimizer state with `Flux.setup(opt, predict)`, then trained it with `train!(loss, predict, data, opt_state)`. The loss function is first, followed by the model, training data, and optimizer state. We ran `train!` once and observed that the parameters changed and the loss went down. Then, we ran it many times to finish training.
 
 After we trained the model, we verified it with the test data to verify the results. 
 
