@@ -1,0 +1,14 @@
+# Held by GitHub on pull requests from outside contributors until a maintainer approves the
+# run; BuildkiteRelay.yml then has the approved commit built on Buildkite. Must stay
+# trivial: it runs the pull request's copy of this file. See
+# https://github.com/JuliaCI/buildkite-pr-relay.
+name: Buildkite approval
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions: {}
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"
