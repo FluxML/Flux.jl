@@ -36,24 +36,35 @@ jobs:
         with:
           version: '1'
       - uses: julia-actions/cache@v3
-      - uses: actions/cache@v4
+      - name: Cache FashionMNIST data
         if: matrix.tutorial == 'image_classification'
+        uses: actions/cache@v4
         with:
           path: ~/.julia/datadeps/FashionMNIST
           key: fashionmnist-data-v1
+      - name: Get Julia version
+        id: julia-version
+        run: echo "version=$(julia --version)" >> "$GITHUB_OUTPUT"
+      - name: Cache generated tutorial
+        id: tutorial-cache
+        uses: actions/cache@v4
+        with:
+          path: docs/tutorial-artifacts/${{ matrix.tutorial }}
+          key: tutorial-${{ matrix.tutorial }}-${{ steps.julia-version.outputs.version }}-${{ hashFiles(format('tutorials/{0}.jl', matrix.tutorial), format('tutorials/{0}/Project.toml', matrix.tutorial), 'Project.toml', 'src/**', 'ext/**') }}
       - name: Run tutorial and generate documentation
+        if: steps.tutorial-cache.outputs.cache-hit != 'true'
         run: |
           julia --project=tutorials/${{ matrix.tutorial }} -e '
             using Pkg
             Pkg.instantiate()
             using Literate
-            Literate.markdown("tutorials/${{ matrix.tutorial }}.jl", "docs/src/tutorials";
+            Literate.markdown("tutorials/${{ matrix.tutorial }}.jl", "docs/tutorial-artifacts/${{ matrix.tutorial }}";
               execute=true, flavor=Literate.CommonMarkFlavor())
           '
       - uses: actions/upload-artifact@v4
         with:
           name: tutorial-${{ matrix.tutorial }}
-          path: docs/src/tutorials/${{ matrix.tutorial }}*
+          path: docs/tutorial-artifacts/${{ matrix.tutorial }}/*
           if-no-files-found: error
 
   docs:
