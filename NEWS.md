@@ -4,8 +4,6 @@ See also [github's page](https://github.com/FluxML/Flux.jl/releases) for a compl
 
 ## Unreleased
 
-- `crossentropy` and `logitcrossentropy` treat a scalar integer `y` as the class label of a single sample, the same as `fill(y)` or a one-hot vector, for the loss and its gradient. A scalar was broadcast as a dense target over every class, which gave a wrong loss with no error; an out-of-range scalar label now throws an `ArgumentError` like `fill(y)` does, and a scalar label with a matrix `ŷ` throws a `DimensionMismatch` ([#2835](https://github.com/FluxML/Flux.jl/issues/2835)).
-
 ## v0.16.16 (29 November 2026)
 
 - `Flux.setup(f, model)` gives each trainable array `x` its own rule `f(kp, x)`, where `kp` is the `KeyPath` of `x` in the model, as in `trainables(model; path = true)`. For example, `Flux.setup((kp, x) -> AdamW(lambda = ndims(x) == 1 ? 0 : 0.1), model)` turns off weight decay for vectors such as biases. Flux now requires Optimisers 0.4.13 ([#2851](https://github.com/FluxML/Flux.jl/issues/2851)).

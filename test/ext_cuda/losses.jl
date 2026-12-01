@@ -66,6 +66,20 @@ end
   test_gradients((x, y) -> loss(x, y; dims = 2), x3, y3, test_gpu=true, test_cpu=false, reference=AutoZygote(), compare=nothing)
 end
 
+@testset "GPU: $loss with a scalar class label" for loss in (crossentropy, logitcrossentropy)
+  x = softmax(randn(Float32, 5))
+  @test loss(gpu(x), 2) ≈ loss(x, 2)
+  @test only(cpu(loss(gpu(x), 3; agg = identity))) ≈ loss(x, 3; agg = identity)
+  g = gradient(x -> loss(x, 2), gpu(x))[1]
+  @test g isa CuArray{Float32, 1}
+  @test cpu(g) ≈ gradient(x -> loss(x, 2), x)[1]
+  g = gradient(x -> loss(x, 2; agg = sum), gpu(x))[1]
+  @test g isa CuArray{Float32, 1}
+  @test cpu(g) ≈ gradient(x -> loss(x, 2; agg = sum), x)[1]
+  @test_throws ArgumentError loss(gpu(x), 99)
+  @test_throws DimensionMismatch loss(gpu(fill(0.8f0, 1, 1)), 2)
+end
+
 @testset "GPU: KL one-hot and dim reductions" begin
   p = Float32[0.8 0.2; 0.2 0.8]
   hot = onehotbatch([1, 2], 1:2)

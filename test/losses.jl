@@ -143,6 +143,15 @@ end
       @test loss(x, Int32(2)) ≈ loss(x, target)
       # a scalar label is one sample, so it doesn't fit a batch of predictions
       @test_throws DimensionMismatch loss(reshape(x, C, 1), 2)
+      # also for a prediction of size 1×1, which has no class to pick
+      @test_throws DimensionMismatch loss(fill(0.8f0, 1, 1), 2)
+      @test_throws DimensionMismatch loss(fill(0.8f0, 1, 1), fill(2))
+      @test_throws DimensionMismatch loss(fill(0.8f0, 1, 1, 1), 1)
+      @test_throws ArgumentError loss(x, 2; dims = 2)
+      # the loss of the one sample, as for a label fill(2)
+      @test loss(x, 2; agg = identity) isa Real
+      @test loss(x, 2; agg = identity) ≈ loss(x, fill(2); agg = identity)
+      @test loss(x, 2; agg = sum) ≈ loss(x, target; agg = sum)
     end
     # other losses still broadcast a scalar target
     @test Flux.mse(ŷ, 1) ≈ Flux.mse(ŷ, ones(C))
