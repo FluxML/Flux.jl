@@ -231,6 +231,30 @@ y = [1 2 3]
   @test Flux.kldivergence(p_hot, hot; agg = identity) isa Matrix{Float32}
   @test gradient(p -> Flux.kldivergence(p, hot), p_hot)[1] ≈
         gradient(p -> Flux.kldivergence(p, Float32.(hot)), p_hot)[1]
+
+  @testset "OneHotArray target is the cross-entropy" begin
+    # the entropy of a one-hot target is zero, so this takes the label path of crossentropy
+    for T in (Float32, Float64), sz in ((4, 6), (4, 2, 3))
+      ŷ = softmax(randn(T, sz...); dims = 1)
+      hot = onehotbatch(rand(1:4, sz[2:end]...), 1:4)
+      dense = T.(collect(hot))  # the same target as an array of floats, with the general method
+      for agg in (mean, sum, identity, v -> sum(abs2, v))
+        @test Flux.kldivergence(ŷ, hot; agg) ≈ Flux.kldivergence(ŷ, dense; agg)
+        @test Flux.kldivergence(ŷ, hot; agg) ≈ Flux.crossentropy(ŷ, hot; agg)
+      end
+      @test Flux.kldivergence(ŷ, hot; agg = identity) isa Array{T}
+      @test size(Flux.kldivergence(ŷ, hot; agg = identity)) == (1, sz[2:end]...)
+      @test Flux.kldivergence(ŷ, hot; eps = 1e-3) ≈ Flux.kldivergence(ŷ, dense; eps = 1e-3)
+      @test gradient(p -> Flux.kldivergence(p, hot), ŷ)[1] ≈
+            gradient(p -> Flux.kldivergence(p, dense), ŷ)[1]
+      @test gradient(p -> Flux.kldivergence(p, hot; agg = v -> sum(abs2, v)), ŷ)[1] ≈
+            gradient(p -> Flux.crossentropy(p, hot; agg = v -> sum(abs2, v)), ŷ)[1]
+    end
+    # other dims still use the general method
+    ŷ = softmax(randn(4, 5); dims = 2)
+    hot = onehotbatch(rand(1:4, 5), 1:4)
+    @test Flux.kldivergence(ŷ, hot; dims = 2) ≈ Flux.kldivergence(ŷ, Float64.(collect(hot)); dims = 2)
+  end
 end
 
 y = [1 2 3 4]
