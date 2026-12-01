@@ -1,5 +1,11 @@
 # Image Classification with FashionMNIST
 
+# Source: [tutorials/image_classification.jl](https://github.com/FluxML/Flux.jl/blob/master/tutorials/image_classification.jl)
+# Run from the Flux.jl repository root:
+# ```sh
+# julia --project=tutorials/image_classification -e 'using Pkg; Pkg.instantiate(); include("tutorials/image_classification.jl")'
+# ```
+
 # We will classify clothing images in FashionMNIST, first with a multilayer
 # perceptron (MLP), then with a small LeNet-style convolutional network. The
 # workflow uses mini-batches, a held-out test set, optimizer state, and model

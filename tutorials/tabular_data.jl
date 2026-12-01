@@ -1,5 +1,11 @@
 # Tabular Data: Regression and Classification
 
+# Source: [tutorials/tabular_data.jl](https://github.com/FluxML/Flux.jl/blob/master/tutorials/tabular_data.jl)
+# Run from the Flux.jl repository root:
+# ```sh
+# julia --project=tutorials/tabular_data -e 'using Pkg; Pkg.instantiate(); include("tutorials/tabular_data.jl")'
+# ```
+
 # This tutorial brings together the two former regression tutorials. We use
 # the Iris dataset, a small table with four flower measurements and three
 # species labels. Each column is one observation; each row is one feature.
