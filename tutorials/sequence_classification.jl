@@ -100,7 +100,7 @@ end
 
 Flux.@layer OrderClassifier trainable=(rnn, readout)
 
-function OrderClassifier(input_size, hidden_size, output_size)
+function OrderClassifier(input_size::Int, hidden_size::Int, output_size::Int)
     return OrderClassifier(
         RNN(input_size => hidden_size),
         Dense(hidden_size => output_size),
