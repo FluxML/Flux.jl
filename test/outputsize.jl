@@ -196,6 +196,18 @@ end
   @test outputsize(m, (10, 10)) == (10, 10)
   @test outputsize(m, (10,); padbatch=true) == (10, 1)
 
+  # active layers run their noise path on the Nil array, see #2862
+  @test Flux.Nil(Flux.nil) === Flux.nil
+  m = AlphaDropout(0.5; active=true)
+  @test outputsize(m, (3, 4)) == (3, 4)
+  @test outputsize(AlphaDropout(1.0; active=true), (3, 4)) == (3, 4)
+  @test outputsize(Flux.trainmode!(AlphaDropout(0.5)), (3, 4)) == (3, 4)
+  @test outputsize(Dropout(0.5; active=true), (3, 4)) == (3, 4)
+  m = Chain(Dense(3 => 4), AlphaDropout(0.2; active=true), Dense(4 => 2))
+  @test outputsize(m, (3, 4)) == (2, 4)
+  m = @autosize (3, 4) Chain(Dense(3 => 4), AlphaDropout(0.2; active=true), Dense(_ => 2))
+  @test size(m[3].weight) == (2, 4)
+
   m = LayerNorm(32)
   @test outputsize(m, (32, 32, 3, 16)) == (32, 32, 3, 16)
   @test outputsize(m, (32, 32, 3); padbatch=true) == (32, 32, 3, 1)

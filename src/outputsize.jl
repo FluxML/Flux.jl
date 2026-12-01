@@ -16,6 +16,7 @@ const nil = Nil()
 
 Nil(::T) where T<:Number = nil
 (::Type{T})(::Nil) where T<:Number = nil
+Nil(::Nil) = nil  # resolves the ambiguity between the two methods above
 Base.convert(::Type{Nil}, ::Number) = nil
 Base.convert(::Type{T}, ::Nil) where {T<:Number} = zero(T)
 Base.convert(::Type{Nil}, ::Nil) = nil
