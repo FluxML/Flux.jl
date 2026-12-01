@@ -418,6 +418,56 @@ end
     @test Zygote.gradient(h -> sum(m(x, h)[2]), h)[1] == ones(Float32, 3, 4)
     lstm = LSTM(2 => 3)
     @test Zygote.gradient(x -> sum(lstm(x)), x)[1] === nothing
+    g = Zygote.gradient(m -> sum(m(x)), lstm)[1]
+    @test g === nothing || all(isnothing, Functors.fleaves(g))
+
+    # the output is made from sizes, without calling the cell
+    @test Flux.cell_outputsize(LSTMCell(2 => 3), (2, 4), Flux.initialstates(LSTMCell(2 => 3))) == (3, 4)
+    @test Flux.cell_outputsize(GRUCell(2 => 3), (2,), zeros(Float32, 3)) == (3,)
+    @test size(RNN(2 => 3)(rand(Float32, 2, 0))) == (3, 0)
+    @test RNN(2 => 3)(rand(2, 0, 4)) isa Array{Float64, 3}  # like a nonempty Float64 input
+    @test eltype(RNN(2 => 3)(rand(2, 1, 4))) == Float64
+
+    # a custom cell is never called, and the caller's state is left alone
+    calls = Ref(0)
+    struct CountingCell{C}
+        cell::C
+        calls::Base.RefValue{Int}
+    end
+    function (m::CountingCell)(x, state)
+        m.calls[] += 1
+        state .= 1  # mutates the state, as some custom cells do
+        return m.cell(x, state)
+    end
+    rec = Recurrence(CountingCell(RNNCell(2 => 3), calls))
+    h = rand(Float32, 3, 4)
+    h0 = copy(h)
+    y = rec(rand(Float32, 2, 0, 4), h)
+    @test size(y) == (3, 0, 4)
+    @test calls[] == 0
+    @test h == h0
+    @test size(rec(rand(Float32, 2, 5, 4), copy(h))) == (3, 5, 4)
+    @test calls[] == 5
+
+    # a custom cell whose output is not its state gives its own output size
+    struct TwiceCell{C}
+        cell::C
+    end
+    function (m::TwiceCell)(x, state)
+        y, state = m.cell(x, state)
+        return vcat(y, y), state
+    end
+    Flux.cell_outputsize(m::TwiceCell, xsize, state) = (2, 1) .* Flux.cell_outputsize(m.cell, xsize, state)
+    rec = Recurrence(TwiceCell(LSTMCell(2 => 3)))
+    hc = Flux.initialstates(LSTMCell(2 => 3))
+    @test size(rec(rand(Float32, 2, 0, 4), hc)) == (6, 0, 4)
+    @test size(rec(rand(Float32, 2, 2, 4), hc)) == (6, 2, 4)
+
+    # a state the default can't read asks for a method
+    struct OpaqueCell end
+    (::OpaqueCell)(x, state) = x, state
+    @test_throws ArgumentError Recurrence(OpaqueCell())(rand(Float32, 2, 0), :s)
+    @test size(Recurrence(OpaqueCell())(rand(Float32, 2, 3), :s)) == (2, 3)
 end
 
 @testset "type stability" begin
