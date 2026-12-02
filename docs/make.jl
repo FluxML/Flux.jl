@@ -42,6 +42,7 @@ makedocs(
             "GPU Support" => "guide/gpu.md",
             "Compiling with Reactant" => "guide/reactant.md",
             "Performance Tips" => "guide/performance.md",
+            "Mixed Precision" => "guide/mixed-precision.md",
             "Profiling" => "guide/profiling.md",
         ],
         "Tutorials" => [
