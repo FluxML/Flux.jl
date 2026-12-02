@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Image Classification · Flux</title><meta name="title" content="Image Classification · Flux"/><meta property="og:title" content="Image Classification · Flux"/><meta property="twitter:title" content="Image Classification · Flux"/><meta name="description" content="Documentation for Flux."/><meta property="og:description" content="Documentation for Flux."/><meta property="twitter:description" content="Documentation for Flux."/><script async src="https://www.googletagmanager.com/gtag/js?id=UA-36890222-9"></script><script>  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'UA-36890222-9', {'page_path': location.pathname + location.search + location.hash});
+</script><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/flux.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../../"><img class="docs-light-only" src="../../assets/logo.png" alt="Flux logo"/><img class="docs-dark-only" src="../../assets/logo-dark.png" alt="Flux logo"/></a><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Welcome</a></li><li><span class="tocitem">Getting Started</span><ul><li><a class="tocitem" href="../../guide/models/quickstart/">Quick Start</a></li><li><a class="tocitem" href="../../guide/models/overview/">Fitting a Line</a></li></ul></li><li><span class="tocitem">Guide</span><ul><li><a class="tocitem" href="../../guide/models/basics/">Gradients and Layers</a></li><li><a class="tocitem" href="../custom_layers/">Custom Layers</a></li><li><a class="tocitem" href="../../guide/training/training/">Training</a></li><li><a class="tocitem" href="../../guide/models/recurrence/">Recurrence</a></li><li><a class="tocitem" href="../../guide/saving/">Saving &amp; Loading</a></li></ul></li><li><span class="tocitem">Hardware &amp; Speed</span><ul><li><a class="tocitem" href="../../guide/gpu/">GPU Support</a></li><li><a class="tocitem" href="../../guide/reactant/">Compiling with Reactant</a></li><li><a class="tocitem" href="../../guide/performance/">Performance Tips</a></li><li><a class="tocitem" href="../../guide/profiling/">Profiling</a></li></ul></li><li><span class="tocitem">Tutorials</span><ul><li class="is-active"><a class="tocitem" href>Image Classification</a><ul class="internal"><li><a class="tocitem" href="#Load-and-inspect-the-images"><span>Load and inspect the images</span></a></li><li><a class="tocitem" href="#Prepare-mini-batches"><span>Prepare mini-batches</span></a></li><li><a class="tocitem" href="#Build-and-train-the-CNN"><span>Build and train the CNN</span></a></li><li><a class="tocitem" href="#Optional-MLP-baseline"><span>Optional MLP baseline</span></a></li><li><a class="tocitem" href="#Save-and-reload-the-model"><span>Save and reload the model</span></a></li><li><a class="tocitem" href="#Evaluate-the-held-out-test-set"><span>Evaluate the held-out test set</span></a></li></ul></li><li><a class="tocitem" href="../tabular_data/">Tabular Data</a></li><li><a class="tocitem" href="../sequence_classification/">Sequence Classification</a></li><li><a class="tocitem" href="../model_zoo/">Models and Examples</a></li></ul></li><li><a class="tocitem" href="../../ecosystem/">Ecosystem</a></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/models/layers/">Built-in Layers</a></li><li><a class="tocitem" href="../../reference/models/activation/">Activation Functions</a></li><li><a class="tocitem" href="../../reference/utilities/">Weight Initialisation</a></li><li><a class="tocitem" href="../../reference/models/losses/">Loss Functions</a></li><li><a class="tocitem" href="../../reference/training/reference/">Training API</a></li><li><a class="tocitem" href="../../reference/training/optimisers/">Optimisation Rules</a></li><li><a class="tocitem" href="../../reference/outputsize/">Shape Inference</a></li><li><a class="tocitem" href="../../reference/destructure/">Flat vs. Nested</a></li><li><a class="tocitem" href="../../reference/training/callbacks/">Callback Helpers</a></li><li><a class="tocitem" href="../../reference/training/gradients/">Gradients</a></li><li><a class="tocitem" href="../../reference/data/mldatadevices/">Transfer Data to GPU – MLDataDevices.jl</a></li><li><a class="tocitem" href="../../reference/data/mlutils/">Batching Data – MLUtils.jl</a></li><li><a class="tocitem" href="../../reference/data/onehot/">OneHotArrays.jl</a></li><li><a class="tocitem" href="../../reference/models/nnlib/">Low-level Operations – NNlib.jl</a></li><li><a class="tocitem" href="../../reference/models/functors/">Nested Structures – Functors.jl</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Image Classification</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Image Classification</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/FluxML/Flux.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/FluxML/Flux.jl/blob/master/docs/src/tutorials/image_classification.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>Image Classification with FashionMNIST</p><p>Source: <a href="https://github.com/FluxML/Flux.jl/blob/master/tutorials/image_classification.jl">tutorials/image_classification.jl</a> Run from the Flux.jl repository root:</p><pre><code class="language-sh hljs">julia --project=tutorials/image_classification -e &#39;using Pkg; Pkg.instantiate(); include(&quot;tutorials/image_classification.jl&quot;)&#39;</code></pre><p>This tutorial trains a LeNet-style convolutional network (CNN) to classify FashionMNIST clothing images. We first inspect labeled examples, then track validation accuracy while training, save the model, and evaluate the held-out test set once at the end.</p><pre><code class="language-julia hljs">using Flux, MLDatasets, JLD2, Random, Plots</code></pre><h2 id="Load-and-inspect-the-images"><a class="docs-heading-anchor" href="#Load-and-inspect-the-images">Load and inspect the images</a><a id="Load-and-inspect-the-images-1"></a><a class="docs-heading-anchor-permalink" href="#Load-and-inspect-the-images" title="Permalink"></a></h2><p>Each image is 28 × 28 pixels. The dataset stores observations in the last dimension, so a batch of images starts as <code>(height, width, batch)</code>. A convolution expects <code>(height, width, channels, batch)</code>; we add the singleton grayscale channel when preparing each split below.</p><pre><code class="language-julia hljs">ENV[&quot;DATADEPS_ALWAYS_ACCEPT&quot;] = &quot;true&quot;
+Random.seed!(2860)
+train_images, train_labels = FashionMNIST(:train)[:]
+test_images, test_labels = FashionMNIST(:test)[:]
+
+@assert size(train_images)[1:2] == (28, 28)
+@assert size(test_images)[1:2] == (28, 28)
+
+label_names = [&quot;T-shirt/top&quot;, &quot;Trouser&quot;, &quot;Pullover&quot;, &quot;Dress&quot;, &quot;Coat&quot;,
+               &quot;Sandal&quot;, &quot;Shirt&quot;, &quot;Sneaker&quot;, &quot;Bag&quot;, &quot;Ankle boot&quot;]
+classes = 0:9
+selected_ids = randperm(size(train_images, 3))[1:25_000]
+train_ids, validation_ids = selected_ids[1:20_000], selected_ids[20_001:end]
+X_train, X_validation = train_images[:, :, train_ids], train_images[:, :, validation_ids]
+y_train, y_validation = train_labels[train_ids], train_labels[validation_ids]
+@assert 0f0 &lt;= minimum(X_train) &lt;= maximum(X_train) &lt;= 1f0</code></pre><p>The titles name the category for each displayed image. Looking at the examples helps connect the array values to the classification labels.</p><pre><code class="language-julia hljs">image_grid = plot(layout=(2, 5), size=(800, 360), legend=false)
+for i in 1:10
+    heatmap!(image_grid, X_train[:, :, i]&#39;; subplot=i, color=:grays,
+             aspect_ratio=:equal, axis=nothing, ticks=nothing, colorbar=false,
+             title=label_names[Int(y_train[i]) + 1])
+end
+image_grid</code></pre><p><img src="../image_classification-9.svg" alt/></p><h2 id="Prepare-mini-batches"><a class="docs-heading-anchor" href="#Prepare-mini-batches">Prepare mini-batches</a><a id="Prepare-mini-batches-1"></a><a class="docs-heading-anchor-permalink" href="#Prepare-mini-batches" title="Permalink"></a></h2><p><code>DataLoader</code> slices the last dimension into batches. For the CNN, the full training tensor has shape <code>(28, 28, 1, 20_000)</code> and each batch has shape <code>(28, 28, 1, batch_size)</code>. Labels are stored as one-hot class-by-batch arrays.</p><pre><code class="language-julia hljs">y_train_hot = Flux.onehotbatch(y_train, classes)
+y_validation_hot = Flux.onehotbatch(y_validation, classes)
+X_train_conv = reshape(X_train, 28, 28, 1, size(X_train, 3))
+X_validation_conv = reshape(X_validation, 28, 28, 1, size(X_validation, 3))
+train_data = Flux.DataLoader((X_train_conv, y_train_hot); batchsize=128, shuffle=true)
+validation_data = Flux.DataLoader((X_validation_conv, y_validation_hot); batchsize=512)</code></pre><pre><code class="nohighlight hljs">10-element DataLoader(data::Tuple{Array{Float32, 4}, OneHotArrays.OneHotMatrix{UInt32, Vector{UInt32}}}, batchsize=512)
+  with first element:
+  (28×28×1×512 Array{Float32, 4}, 10×512 OneHotMatrix(::Vector{UInt32}) with eltype Bool,)</code></pre><p>Keep this line on CPU for the default tutorial run. To train on an NVIDIA GPU, add CUDA.jl and cuDNN.jl to this tutorial&#39;s environment, load CUDA, and switch to <code>gpu_device()</code>. Flux loads cuDNN automatically when it is installed.</p><pre><code class="language-sh hljs">julia --project=tutorials/image_classification -e &#39;using Pkg; Pkg.add([&quot;CUDA&quot;, &quot;cuDNN&quot;])&#39;</code></pre><p>Then use <code>using CUDA</code> and replace the device line below with <code>device = gpu_device()</code>. For Apple or AMD GPUs, load Metal or AMDGPU instead. For compiled training, load Reactant and use <code>reactant_device()</code>.</p><pre><code class="language-julia hljs">device = cpu_device()
+train_data = train_data |&gt; device
+validation_data = validation_data |&gt; device</code></pre><pre><code class="nohighlight hljs">MLDataDevices.DeviceIterator{MLDataDevices.CPUDevice{Missing}, MLUtils.DataLoader{MLUtils.BatchView{Tuple{Array{Float32, 4}, OneHotArrays.OneHotMatrix{UInt32, Vector{UInt32}}}, MLUtils.ObsView{Tuple{Array{Float32, 4}, OneHotArrays.OneHotMatrix{UInt32, Vector{UInt32}}}, Vector{Int64}}, Val{nothing}}, Bool, :serial, Val{nothing}, Tuple{Array{Float32, 4}, OneHotArrays.OneHotMatrix{UInt32, Vector{UInt32}}}, Random.TaskLocalRNG}}(MLDataDevices.CPUDevice{Missing}(), DataLoader(data::Tuple{Array{Float32, 4}, OneHotArrays.OneHotMatrix{UInt32, Vector{UInt32}}}, batchsize=512))</code></pre><h2 id="Build-and-train-the-CNN"><a class="docs-heading-anchor" href="#Build-and-train-the-CNN">Build and train the CNN</a><a id="Build-and-train-the-CNN-1"></a><a class="docs-heading-anchor-permalink" href="#Build-and-train-the-CNN" title="Permalink"></a></h2><p>Two convolution and pooling stages learn local image patterns while reducing the spatial dimensions from 28 × 28 to 4 × 4. The dense readout maps those features to the ten clothing categories.</p><pre><code class="language-julia hljs">function build_cnn()
+    Chain(
+        Conv((5, 5), 1 =&gt; 16, relu),
+        MaxPool((2, 2)),
+        Conv((5, 5), 16 =&gt; 32, relu),
+        MaxPool((2, 2)),
+        Flux.flatten,
+        Dense(32 * 4 * 4 =&gt; 128, relu),
+        Dense(128 =&gt; 10),
+    )
+end
+
+cnn = build_cnn() |&gt; device
+
+loss(model, x, y) = Flux.logitcrossentropy(model(x), y)
+accuracy(model, loader) = begin
+    correct, count = 0, 0
+    for (x, y) in loader
+        predicted = Flux.onecold(cpu(model(x)), classes)
+        actual = Flux.onecold(cpu(y), classes)
+        correct += sum(predicted .== actual)
+        count += length(actual)
+    end
+    correct / count
+end
+
+opt_state = Flux.setup(Adam(0.001f0), cnn)
+validation_accuracy = Float32[]
+
+for epoch in 1:8
+    Flux.train!(loss, cnn, train_data, opt_state)
+    score = accuracy(cnn, validation_data)
+    push!(validation_accuracy, score)
+    @info &quot;CNN validation accuracy&quot; epoch score
+end
+
+plot(1:length(validation_accuracy), validation_accuracy; marker=:circle,
+     xlabel=&quot;Epoch&quot;, ylabel=&quot;Validation accuracy&quot;, ylim=(0, 1),
+     label=&quot;CNN&quot;, title=&quot;FashionMNIST validation accuracy&quot;)</code></pre><p><img src="../image_classification-17.svg" alt/></p><h2 id="Optional-MLP-baseline"><a class="docs-heading-anchor" href="#Optional-MLP-baseline">Optional MLP baseline</a><a id="Optional-MLP-baseline-1"></a><a class="docs-heading-anchor-permalink" href="#Optional-MLP-baseline" title="Permalink"></a></h2><p>An MLP flattens each image and does not use the fact that nearby pixels are related. Run this alternative only if you want a baseline comparison.</p><pre><code class="language-julia hljs">mlp = Chain(Dense(28 * 28 =&gt; 128, relu), Dense(128 =&gt; 10)) |&gt; device
+mlp_train_data = Flux.DataLoader((Flux.flatten(X_train), y_train_hot);
+                                 batchsize=128, shuffle=true) |&gt; device
+mlp_validation_data = Flux.DataLoader((Flux.flatten(X_validation), y_validation_hot);
+                                      batchsize=512) |&gt; device
+mlp_opt_state = Flux.setup(Adam(0.001f0), mlp)
+mlp_validation_accuracy = Float32[]
+for epoch in 1:8
+    Flux.train!(loss, mlp, mlp_train_data, mlp_opt_state)
+    push!(mlp_validation_accuracy, accuracy(mlp, mlp_validation_data))
+end</code></pre><h2 id="Save-and-reload-the-model"><a class="docs-heading-anchor" href="#Save-and-reload-the-model">Save and reload the model</a><a id="Save-and-reload-the-model-1"></a><a class="docs-heading-anchor-permalink" href="#Save-and-reload-the-model" title="Permalink"></a></h2><p>Save only the CPU model state. A fresh model with the same architecture can then load it without requiring GPU support. Use validation data here so the held-out test split remains untouched until the final evaluation.</p><pre><code class="language-julia hljs">checkpoint_dir = mktempdir()
+checkpoint_path = joinpath(checkpoint_dir, &quot;fashionmnist-cnn.jld2&quot;)
+JLD2.jldsave(checkpoint_path; model_state=Flux.state(cpu(cnn)))
+saved_state = JLD2.load(checkpoint_path, &quot;model_state&quot;)
+reloaded_cnn = Flux.loadmodel!(build_cnn(), saved_state)
+validation_sample = X_validation_conv[:, :, :, 1:4]
+@assert isapprox(reloaded_cnn(validation_sample), cpu(cnn)(validation_sample))</code></pre><h2 id="Evaluate-the-held-out-test-set"><a class="docs-heading-anchor" href="#Evaluate-the-held-out-test-set">Evaluate the held-out test set</a><a id="Evaluate-the-held-out-test-set-1"></a><a class="docs-heading-anchor-permalink" href="#Evaluate-the-held-out-test-set" title="Permalink"></a></h2><p>The test set was not used for training, validation, model selection, or the save/load check. We compute its accuracy once, after the model is finalized.</p><pre><code class="language-julia hljs">X_test_conv = reshape(test_images, 28, 28, 1, size(test_images, 3))
+y_test_hot = Flux.onehotbatch(test_labels, classes)
+test_data = Flux.DataLoader((X_test_conv, y_test_hot); batchsize=512) |&gt; device
+test_predictions, test_truth = Int[], Int[]
+for (x, y) in test_data
+    append!(test_predictions, Flux.onecold(cpu(cnn(x)), classes))
+    append!(test_truth, Flux.onecold(cpu(y), classes))
+end
+test_accuracy = sum(test_predictions .== test_truth) / length(test_truth)
+@info &quot;CNN test accuracy&quot; test_accuracy</code></pre><pre><code class="nohighlight hljs">┌ Info: CNN test accuracy
+└   test_accuracy = 0.8731
+</code></pre><p>Inspect up to ten test images the final model classified incorrectly. The displayed true and predicted labels help show what kinds of examples remain difficult after training.</p><pre><code class="language-julia hljs">misclassified = findall(test_predictions .!= test_truth)
+if isempty(misclassified)
+    @info &quot;No test images were misclassified&quot;
+else
+    n_misclassified = min(10, length(misclassified))
+    error_grid = plot(layout=(2, 5), size=(800, 360), legend=false)
+    for subplot in 1:n_misclassified
+        image_id = misclassified[subplot]
+        true_name = label_names[test_truth[image_id] + 1]
+        predicted_name = label_names[test_predictions[image_id] + 1]
+        heatmap!(error_grid, test_images[:, :, image_id]&#39;; subplot=subplot,
+                 color=:grays, aspect_ratio=:equal, axis=nothing, ticks=nothing,
+                 colorbar=false, title=&quot;true: $true_name\npredicted: $predicted_name&quot;)
+    end
+    error_grid
+end</code></pre><p><img src="../image_classification-27.svg" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../../guide/profiling/">« Profiling</a><a class="docs-footer-nextpage" href="../tabular_data/">Tabular Data »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 2 December 2026 06:24">Wednesday 2 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
