@@ -449,9 +449,14 @@ Inf
 function kldivergence(ŷ, y; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   _check_sizes(ŷ, y)
+  # The entropy of a one-hot target is zero, so the loss is the cross-entropy, from the label path
+  y isa OneHotArray && _islabels(ŷ, y, dims) && return crossentropy(ŷ, y; dims, agg, eps)
   # Reduce entropy and cross-entropy by `dims`, then aggregate their per-dims
   # KL values once. Use crossentropy to retain its one-hot label fast path.
-  entropy = sum(xlogx.(y); dims = dims)
+  # For a Bool or integer target (e.g. one-hot) `xlogx.(y)` is Float64, which would
+  # promote the loss, so compute the entropy in the float type of ŷ instead.
+  ylogy = eltype(y) <: AbstractFloat ? xlogx.(y) : xlogx.(float(eltype(ŷ)).(y))
+  entropy = sum(ylogy; dims = dims)
   cross_entropy = crossentropy(ŷ, y; dims, agg = identity, eps)
   agg(entropy .+ cross_entropy)
 end
