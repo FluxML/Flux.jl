@@ -401,3 +401,38 @@ end
         @inferred Recurrence(rnn.cell)(rand(Float32, 2, 5, 4))
     end
 end
+
+@testset "NNlib.scan integration (#2876)" begin
+    @test !isdefined(Flux, :scan)
+    x2 = randn(Float32, 2, 3)
+    x3 = randn(Float32, 2, 3, 4)
+    x_single = randn(Float32, 2, 1, 4)
+    x_empty = randn(Float32, 2, 0, 4)
+
+    for (rnn, rnn_state) in [
+        (RNN(2 => 3), RNN(2 => 3; return_state = true)),
+        (LSTM(2 => 3), LSTM(2 => 3; return_state = true)),
+        (GRU(2 => 3), GRU(2 => 3; return_state = true)),
+        (GRUv3(2 => 3), GRUv3(2 => 3; return_state = true)),
+        (Recurrence(RNNCell(2 => 3)), Recurrence(RNNCell(2 => 3); return_state = true)),
+    ]
+        st0 = Flux.initialstates(rnn)
+        ci = only(Base.code_lowered(rnn, Tuple{typeof(x3), typeof(st0)}))
+        @test any(stmt -> occursin("scan", string(stmt)), ci.code)
+
+        @test rnn(x2) ≈ first(NNlib.scan(rnn.cell, x2, st0; dims = 2))
+        @test rnn(x3) ≈ first(NNlib.scan(rnn.cell, x3, st0; dims = 2))
+
+        y_rs, st_rs = rnn_state(x3, st0)
+        y_nn, st_nn = NNlib.scan(rnn_state.cell, x3, st0; dims = 2)
+        @test y_rs ≈ y_nn
+        if st_rs isa Tuple
+            @test all(a ≈ b for (a, b) in zip(st_rs, st_nn))
+        else
+            @test st_rs ≈ st_nn
+        end
+
+        @test size(rnn(x_single)) == (3, 1, 4)
+        @test_throws ArgumentError rnn(x_empty)
+    end
+end
