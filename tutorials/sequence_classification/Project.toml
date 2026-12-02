@@ -1,0 +1,12 @@
+[deps]
+Flux = "587475ba-b771-5e3f-ad9e-33799f191a9c"
+Literate = "98b081ad-f1c9-55d3-8b20-4c87d4299306"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+Flux = {path = "../.."}
+
+[compat]
+Flux = "0.16"
+Literate = "2"
+julia = "1.10"

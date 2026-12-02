@@ -22,8 +22,54 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  tutorials:
+    name: Tutorial ${{ matrix.tutorial }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tutorial: [image_classification, tabular_data, sequence_classification]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Cache FashionMNIST data
+        if: matrix.tutorial == 'image_classification'
+        uses: actions/cache@v4
+        with:
+          path: ~/.julia/datadeps/FashionMNIST
+          key: fashionmnist-data-v1
+      - name: Get Julia version
+        id: julia-version
+        run: echo "version=$(julia --version)" >> "$GITHUB_OUTPUT"
+      - name: Cache generated tutorial
+        id: tutorial-cache
+        uses: actions/cache@v4
+        with:
+          path: docs/tutorial-artifacts/${{ matrix.tutorial }}
+          key: tutorial-${{ matrix.tutorial }}-${{ steps.julia-version.outputs.version }}-${{ hashFiles(format('tutorials/{0}.jl', matrix.tutorial), format('tutorials/{0}/Project.toml', matrix.tutorial), 'Project.toml', 'src/**', 'ext/**') }}
+      - name: Run tutorial and generate documentation
+        if: steps.tutorial-cache.outputs.cache-hit != 'true'
+        run: |
+          julia --project=tutorials/${{ matrix.tutorial }} -e '
+            using Pkg
+            Pkg.instantiate()
+            using Literate
+            Literate.markdown("tutorials/${{ matrix.tutorial }}.jl", "docs/tutorial-artifacts/${{ matrix.tutorial }}";
+              execute=true, flavor=Literate.CommonMarkFlavor())
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tutorial-${{ matrix.tutorial }}
+          path: docs/tutorial-artifacts/${{ matrix.tutorial }}/*
+          if-no-files-found: error
+
   docs:
     name: Documentation
+    needs: tutorials
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -31,6 +77,11 @@ jobs:
         with:
           version: '1'
       - uses: julia-actions/cache@v3
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tutorial-*
+          merge-multiple: true
+          path: docs/src/tutorials
       - name: Install dependencies
         run: julia --project=docs -e 'using Pkg; Pkg.instantiate()'
       - name: Build and deploy
