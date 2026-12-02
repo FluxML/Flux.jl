@@ -390,6 +390,8 @@ end
             @test rec(x)[2][2] ≈ rnn(x)[2][2]
         end
     end
+
+    @test f64(Recurrence(RNNCell(2 => 3); return_state = true)) isa Recurrence{true}
 end
 
 @testset "type stability" begin
