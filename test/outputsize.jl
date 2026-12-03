@@ -187,6 +187,24 @@ end
   @test outputsize(m, (5, 5, 2, 1)) == (5, 5, 2, 1)
 end
 
+@testset "upsample" begin
+  # :bilinear and :trilinear use a kernel that can't index with Nil, see #2854
+  for (m, sz) in [(Upsample(:bilinear, scale = 2), (3, 3, 2, 1)),
+                  (Upsample(:bilinear, size = (5, 7)), (3, 3, 2, 1)),
+                  (Upsample(:bilinear, scale = (1.5, 2)), (4, 3, 2, 1)),
+                  (Upsample(:trilinear, scale = 2), (4, 4, 4, 2, 1)),
+                  (Upsample(:trilinear, size = (5, 6, 7)), (4, 4, 4, 2, 1)),
+                  (Upsample(:nearest, scale = 2), (3, 3, 2, 1))]
+    @test outputsize(m, sz) == size(m(rand(Float32, sz...)))
+  end
+  @test outputsize(Upsample(:bilinear, scale = 2), (3, 3, 2); padbatch=true) == (6, 6, 2, 1)
+
+  m = Chain(Conv((3, 3), 3 => 8, pad=1), Upsample(:bilinear, scale=2), Conv((3, 3), 8 => 4, pad=1))
+  @test outputsize(m, (16, 16, 3, 1)) == (32, 32, 4, 1)
+  m = @autosize (16, 16, 3, 1) Chain(Conv((3, 3), 3 => 8, pad=1), Upsample(:bilinear, scale=2), Conv((3, 3), _ => 4, pad=1))
+  @test size(m[3].weight) == (3, 3, 8, 4)
+end
+
 @testset "normalisation" begin
   m = Dropout(0.1)
   @test outputsize(m, (10, 10)) == (10, 10)
@@ -195,6 +213,18 @@ end
   m = AlphaDropout(0.1)
   @test outputsize(m, (10, 10)) == (10, 10)
   @test outputsize(m, (10,); padbatch=true) == (10, 1)
+
+  # active layers run their noise path on the Nil array, see #2862
+  @test Flux.Nil(Flux.nil) === Flux.nil
+  m = AlphaDropout(0.5; active=true)
+  @test outputsize(m, (3, 4)) == (3, 4)
+  @test outputsize(AlphaDropout(1.0; active=true), (3, 4)) == (3, 4)
+  @test outputsize(Flux.trainmode!(AlphaDropout(0.5)), (3, 4)) == (3, 4)
+  @test outputsize(Dropout(0.5; active=true), (3, 4)) == (3, 4)
+  m = Chain(Dense(3 => 4), AlphaDropout(0.2; active=true), Dense(4 => 2))
+  @test outputsize(m, (3, 4)) == (2, 4)
+  m = @autosize (3, 4) Chain(Dense(3 => 4), AlphaDropout(0.2; active=true), Dense(_ => 2))
+  @test size(m[3].weight) == (2, 4)
 
   m = LayerNorm(32)
   @test outputsize(m, (32, 32, 3, 16)) == (32, 32, 3, 16)

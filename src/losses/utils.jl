@@ -131,17 +131,22 @@ function _label_indices(ŷ::AbstractArray, y::OneHotArray, dims::Integer)
 end
 
 function _check_labels(sz::Dims, y::AbstractArray, dims::Integer)
+  _check_label_shape(sz, y, dims)
+  _check_label_values(y, sz[dims])
+end
+
+function _check_label_shape(sz::Dims, y::AbstractArray, dims::Integer)
   1 <= dims <= length(sz) || throw(ArgumentError(
     "dims = $dims is not a dimension of ŷ, which has size $sz"))
   ysz = ntuple(d -> sz[d < dims ? d : d + 1], Val(ndims(y)))
   size(y) == ysz || throw(DimensionMismatch(
     "with class labels, the loss expects size(y) = $ysz, the size of ŷ = $sz without dimension \
      dims = $dims, got size(y) = $(size(y))"))
-  _check_label_values(y, sz[dims])
 end
 
 # Overloaded for traced arrays in FluxReactantExt, whose values are unknown at trace time.
-_check_label_values(y, C) = all(l -> 1 <= l <= C, y) || throw(ArgumentError(
+_check_label_values(y, C) = all(l -> 1 <= l <= C, y) || _throw_invalid_labels(y, C)
+_throw_invalid_labels(y, C) = throw(ArgumentError(
   "class labels must be in 1:$C, got labels from $(minimum(y)) to $(maximum(y))"))
 
 ChainRulesCore.@non_differentiable _islabels(::Any...)

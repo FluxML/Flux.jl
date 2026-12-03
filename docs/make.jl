@@ -14,7 +14,7 @@ makedocs(
     ## but we get errors.
     modules = [Flux, NNlib, Functors, MLUtils, MLCore, Zygote, OneHotArrays, Optimisers, ChainRulesCore, MLDataDevices],
     sitename = "Flux",
-    doctest = false,   # done later
+    doctest = false,   # the explicit doctest(Flux) below checks manual pages
     checkdocs = :none, # :all, :exports, :none
     # checkdocs_ignored_modules =  [NNlib, Functors, MLUtils, Zygote, OneHotArrays, Optimisers, ChainRulesCore, MLDataDevices],
     warnonly = [:cross_references],
@@ -27,22 +27,29 @@ makedocs(
     ),
     pages = [
         "Welcome" => "index.md",
-        "Guide" => [
-        # You could read this end-to-end, or skip to what you need.
-        # Aim is to cover each new concept exactly once (but not list all variants).
-        # Hard to invent further divisions which aren't more confusing than helpful?
+        "Getting Started" => [
             "Quick Start" => "guide/models/quickstart.md",
             "Fitting a Line" => "guide/models/overview.md",
+        ],
+        "Guide" => [
             "Gradients and Layers" => "guide/models/basics.md",
+            "Custom Layers" => "tutorials/custom_layers.md",
             "Training" => "guide/training/training.md",
             "Recurrence" => "guide/models/recurrence.md",
-            "GPU Support" => "guide/gpu.md",
             "Saving & Loading" => "guide/saving.md",
+        ],
+        "Hardware & Speed" => [
+            "GPU Support" => "guide/gpu.md",
+            "Compiling with Reactant" => "guide/reactant.md",
             "Performance Tips" => "guide/performance.md",
             "Profiling" => "guide/profiling.md",
         ],
-        "Compiling with Reactant" => "guide/reactant.md",
-        "Models and Examples" => "tutorials/model_zoo.md",
+        "Tutorials" => [
+            "Image Classification" => "tutorials/image_classification.md",
+            "Tabular Data" => "tutorials/tabular_data.md",
+            "Sequence Classification" => "tutorials/sequence_classification.md",
+            "Models and Examples" => "tutorials/model_zoo.md",
+        ],
         "Ecosystem" => "ecosystem.md",
         "Reference" => [
         # This essentially collects docstrings, with a bit of introduction.
@@ -62,23 +69,14 @@ makedocs(
             "Low-level Operations -- NNlib.jl" => "reference/models/nnlib.md",
             "Nested Structures -- Functors.jl" => "reference/models/functors.md",
          ],
-        "Tutorials" => [
-        # These walk you through various tasks. It's fine if they overlap quite a lot.
-            "Linear Regression" => "tutorials/linear_regression.md",
-            "Logistic Regression" => "tutorials/logistic_regression.md",
-            "Custom Layers" => "tutorials/custom_layers.md",
-            #=
-            # "Multi-layer Perceptron" => "tutorials/mlp.md",
-            # "Julia & Flux: 60 Minute Blitz" => "tutorials/blitz.md",
-            "Simple ConvNet" => "tutorials/2021-02-07-convnet.md",
-            "Generative Adversarial Net" => "tutorials/2021-10-14-vanilla-gan.md",
-            "Deep Convolutional GAN" => "tutorials/2021-10-08-dcgan-mnist.md",
-            =#
-        ],
     ]
 )
 
-doctest(Flux) # only test Flux modules
+doctestfilters = [
+    r"(?:\d+ bytes(?:\. [\d.]+ KiB)?|[\d.]+ KiB)" => "NNN bytes", # summary sizes vary between Julia versions
+    r"0\.(?:449|45)f0" => "0.45f0",                # seeded normal samples vary by Julia version
+]
+doctest(Flux; doctestfilters) # only test Flux modules
 
 deploydocs(
     repo = "github.com/FluxML/Flux.jl.git",
