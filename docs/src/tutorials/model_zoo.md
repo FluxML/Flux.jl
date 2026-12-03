@@ -10,7 +10,7 @@ using Metalhead
 model = create_model("timm/resnet50.a1_in1k")
 ```
 
-Browse the [Metalhead model catalog](https://fluxml.ai/Metalhead.jl/stable/models/) for architectures and checkpoints. For image preprocessing, inference and transfer learning, follow the [Metalhead vision tutorial](https://fluxml.ai/Metalhead.jl/stable/tutorials/vision/).
+Browse the [Metalhead model catalog](https://fluxml.ai/Metalhead.jl/stable/models/) for architectures and checkpoints. For image preprocessing, inference and transfer learning, follow the ecosystem-maintained [Metalhead vision tutorial](https://fluxml.ai/Metalhead.jl/stable/tutorials/vision/).
 
 ## End-to-end training
 

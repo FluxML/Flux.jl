@@ -449,9 +449,10 @@ and adjust the parameters of `model3` from above so that its output is similar.
 
 ```jldoctest poly; output = false
 data = [([x], 2x-x^3) for x in -2:0.1f0:2]  # training points (x, y)
+opt_state = Flux.setup(Descent(0.01), model3);
 
 for _ in 1:1000  # adjust parameters to minimise the error:
-  Flux.train!((m,x,y) -> (m(x) - y)^2, model3, data, Descent(0.01))
+  Flux.train!((m,x,y) -> (m(x) - y)^2, model3, data, opt_state)
 end
 
 # output

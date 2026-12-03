@@ -66,6 +66,33 @@ end
   test_gradients((x, y) -> loss(x, y; dims = 2), x3, y3, test_gpu=true, test_cpu=false, reference=AutoZygote(), compare=nothing)
 end
 
+@testset "GPU: fused integer-label logitcrossentropy" begin
+  x = randn(Float32, 257, 3, 2)
+  y = Int32[1 128; 129 257; 256 3]
+  weights = Float32[1 -2; 0 3; 2 4]
+  gx, gy, gw = gpu(x), gpu(y), gpu(weights)
+  losses = logitcrossentropy(gx, gy; agg = identity)
+  @test losses isa CuArray{Float32,2}
+  @test cpu(losses) ≈ logitcrossentropy(x, y; agg = identity)
+  weighted_loss(x, y, w) = logitcrossentropy(x, y; agg = losses -> sum(losses .* w))
+  @test cpu(gradient(x -> weighted_loss(x, gy, gw), gx)[1]) ≈
+        gradient(x -> weighted_loss(x, y, weights), x)[1]
+  @test_throws DimensionMismatch logitcrossentropy(gx, gpu(y[1:2, :]); agg = identity)
+  @test_throws ArgumentError logitcrossentropy(gx, gy .+ Int32(1); agg = identity)
+
+  # A large common offset must not erase the loss of a confidently correct prediction.
+  confident = gpu(reshape(Float32[1_000_000, 999_980, 999_980], 3, 1))
+  target = gpu(Int32[1])
+  s = exp(-20f0)
+  @test logitcrossentropy(confident, target) ≈ log1p(2s)
+  @test vec(cpu(gradient(x -> logitcrossentropy(x, target), confident)[1])) ≈
+        Float32[-2s, s, s] ./ (1 + 2s)
+
+  nonfinite = gpu(reshape(Float32[0, Inf], 2, 1))
+  @test isequal(logitcrossentropy(nonfinite, target),
+                logitcrossentropy(nonfinite, gpu(onehotbatch([1], 1:2))))
+end
+
 @testset "GPU: KL one-hot and dim reductions" begin
   p = Float32[0.8 0.2; 0.2 0.8]
   hot = onehotbatch([1, 2], 1:2)

@@ -1,4 +1,5 @@
 [deps]
+BSON = "fbb218c0-5317-5bc6-957e-2ee96dd4b1f0"
 ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
@@ -21,4 +22,5 @@ Zygote = "e88e6eb3-aa80-5325-afca-941959d7151f"
 Flux = {path = ".."}
 
 [compat]
+BSON = "0.3"
 Documenter = "1.3"

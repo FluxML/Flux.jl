@@ -194,7 +194,7 @@ end
   post2 = Flux.DataLoader((x=X, y=Y); batchsize=7, shuffle=false) |> gpu
   for (p, q) in zip(pre2, post2)
     @test p.x == q.x
-    @test_broken p.y == q.y  # https://github.com/FluxML/OneHotArrays.jl/issues/28 -- MethodError: getindex(::OneHotArrays.OneHotMatrix{UInt32, CuArray{UInt32, 1, CUDA.Mem.DeviceBuffer}}, ::Int64, ::Int64) is ambiguous
+    @test cpu(p.y) == cpu(q.y)  # GPU equality was added in OneHotArrays 0.2.12.
   end
 
   @test collect(pre2) isa Vector{<:NamedTuple{(:x, :y)}}

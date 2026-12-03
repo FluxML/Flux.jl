@@ -16,6 +16,7 @@ const nil = Nil()
 
 Nil(::T) where T<:Number = nil
 (::Type{T})(::Nil) where T<:Number = nil
+Nil(::Nil) = nil  # resolves the ambiguity between the two methods above
 Base.convert(::Type{Nil}, ::Number) = nil
 Base.convert(::Type{T}, ::Nil) where {T<:Number} = zero(T)
 Base.convert(::Type{Nil}, ::Nil) = nil
@@ -171,6 +172,14 @@ end
 # `(out, size(x)[2:end]...)`, e.g. `(out,)` for one bag. A vector of bags, and the
 # `(data, at)` form, then work through the existing methods, which call this one.
 (m::EmbeddingBag)(x::AbstractArray{Nil}) = fill(nil, size(m.weight, 1), size(x)[2:end]...)
+
+# `upsample_linear` (used by `Upsample(:bilinear)` and `Upsample(:trilinear)`) computes source
+# indices from the values, which a `Nil` can't be used for. The output size is known, so return
+# that directly. The methods taking `scale` compute `size` and call this one.
+function NNlib.upsample_linear(x::AbstractArray{Nil,N}; size::Union{Integer, NTuple{<:Any,Integer}}, align_corners::Bool = true) where N
+  length(size) == N-2 || error("The scale argument should be an NTuple with length $(N-2), but it has length $(length(size)).")
+  fill(nil, size..., Base.size(x)[end-1:end]...)
+end
 
 for (fn, Dims) in ((:conv, DenseConvDims),)
   @eval begin

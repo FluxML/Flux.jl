@@ -1,0 +1,18 @@
+[deps]
+Flux = "587475ba-b771-5e3f-ad9e-33799f191a9c"
+JLD2 = "033835bb-8acc-5ee8-8aae-3f567f8a3819"
+Literate = "98b081ad-f1c9-55d3-8b20-4c87d4299306"
+MLDatasets = "eb30cadb-4394-5ae3-aed4-317e484a6458"
+Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+Flux = {path = "../.."}
+
+[compat]
+Flux = "0.16"
+JLD2 = "0.6"
+Literate = "2"
+MLDatasets = "0.7"
+Plots = "1"
+julia = "1.10"
