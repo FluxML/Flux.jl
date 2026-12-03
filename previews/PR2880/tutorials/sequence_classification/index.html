@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Sequence Classification · Flux</title><meta name="title" content="Sequence Classification · Flux"/><meta property="og:title" content="Sequence Classification · Flux"/><meta property="twitter:title" content="Sequence Classification · Flux"/><meta name="description" content="Documentation for Flux."/><meta property="og:description" content="Documentation for Flux."/><meta property="twitter:description" content="Documentation for Flux."/><script async src="https://www.googletagmanager.com/gtag/js?id=UA-36890222-9"></script><script>  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'UA-36890222-9', {'page_path': location.pathname + location.search + location.hash});
+</script><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/flux.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../../"><img class="docs-light-only" src="../../assets/logo.png" alt="Flux logo"/><img class="docs-dark-only" src="../../assets/logo-dark.png" alt="Flux logo"/></a><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Welcome</a></li><li><span class="tocitem">Getting Started</span><ul><li><a class="tocitem" href="../../guide/models/quickstart/">Quick Start</a></li><li><a class="tocitem" href="../../guide/models/overview/">Fitting a Line</a></li></ul></li><li><span class="tocitem">Guide</span><ul><li><a class="tocitem" href="../../guide/models/basics/">Gradients and Layers</a></li><li><a class="tocitem" href="../custom_layers/">Custom Layers</a></li><li><a class="tocitem" href="../../guide/training/training/">Training</a></li><li><a class="tocitem" href="../../guide/models/recurrence/">Recurrence</a></li><li><a class="tocitem" href="../../guide/saving/">Saving &amp; Loading</a></li></ul></li><li><span class="tocitem">Hardware &amp; Speed</span><ul><li><a class="tocitem" href="../../guide/gpu/">GPU Support</a></li><li><a class="tocitem" href="../../guide/reactant/">Compiling with Reactant</a></li><li><a class="tocitem" href="../../guide/performance/">Performance Tips</a></li><li><a class="tocitem" href="../../guide/profiling/">Profiling</a></li></ul></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../image_classification/">Image Classification</a></li><li><a class="tocitem" href="../tabular_data/">Tabular Data</a></li><li class="is-active"><a class="tocitem" href>Sequence Classification</a><ul class="internal"><li><a class="tocitem" href="#Make-a-balanced-dataset"><span>Make a balanced dataset</span></a></li><li><a class="tocitem" href="#Build-a-recurrent-classifier"><span>Build a recurrent classifier</span></a></li><li><a class="tocitem" href="#Train-and-evaluate"><span>Train and evaluate</span></a></li></ul></li><li><a class="tocitem" href="../model_zoo/">Models and Examples</a></li></ul></li><li><a class="tocitem" href="../../ecosystem/">Ecosystem</a></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/models/layers/">Built-in Layers</a></li><li><a class="tocitem" href="../../reference/models/activation/">Activation Functions</a></li><li><a class="tocitem" href="../../reference/utilities/">Weight Initialisation</a></li><li><a class="tocitem" href="../../reference/models/losses/">Loss Functions</a></li><li><a class="tocitem" href="../../reference/training/reference/">Training API</a></li><li><a class="tocitem" href="../../reference/training/optimisers/">Optimisation Rules</a></li><li><a class="tocitem" href="../../reference/outputsize/">Shape Inference</a></li><li><a class="tocitem" href="../../reference/destructure/">Flat vs. Nested</a></li><li><a class="tocitem" href="../../reference/training/callbacks/">Callback Helpers</a></li><li><a class="tocitem" href="../../reference/training/gradients/">Gradients</a></li><li><a class="tocitem" href="../../reference/data/mldatadevices/">Transfer Data to GPU – MLDataDevices.jl</a></li><li><a class="tocitem" href="../../reference/data/mlutils/">Batching Data – MLUtils.jl</a></li><li><a class="tocitem" href="../../reference/data/onehot/">OneHotArrays.jl</a></li><li><a class="tocitem" href="../../reference/models/nnlib/">Low-level Operations – NNlib.jl</a></li><li><a class="tocitem" href="../../reference/models/functors/">Nested Structures – Functors.jl</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Sequence Classification</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Sequence Classification</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/FluxML/Flux.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/FluxML/Flux.jl/blob/master/docs/src/tutorials/sequence_classification.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>Sequence Classification with an RNN</p><p>Source: <a href="https://github.com/FluxML/Flux.jl/blob/master/tutorials/sequence_classification.jl">tutorials/sequence_classification.jl</a> Run from the Flux.jl repository root:</p><pre><code class="language-sh hljs">julia --project=tutorials/sequence_classification -e &#39;using Pkg; Pkg.instantiate(); include(&quot;tutorials/sequence_classification.jl&quot;)&#39;</code></pre><p>A sequence classifier needs to read tokens in order. In this example, each sequence contains one <code>A</code>, one <code>B</code>, and two each of <code>C</code>, <code>D</code>, and <code>E</code>. The task is to predict whether <code>A</code> comes before <code>B</code>; both classes therefore have exactly the same number of every token.</p><pre><code class="language-julia hljs">using Flux, Random</code></pre><h2 id="Make-a-balanced-dataset"><a class="docs-heading-anchor" href="#Make-a-balanced-dataset">Make a balanced dataset</a><a id="Make-a-balanced-dataset-1"></a><a class="docs-heading-anchor-permalink" href="#Make-a-balanced-dataset" title="Permalink"></a></h2><p>Every example has eight tokens. We generate distinct examples for each class, then make a stratified train/test split. A fixed random seed makes the data and results reproducible.</p><pre><code class="language-julia hljs">tokens = [&quot;A&quot;, &quot;B&quot;, &quot;C&quot;, &quot;D&quot;, &quot;E&quot;]
+token_id = Dict(token =&gt; i for (i, token) in enumerate(tokens))
+sequence_length = 8
+n_per_class = 600
+Random.seed!(2860)
+rng = MersenneTwister(2860)
+
+is_a_before_b(sequence) = findfirst(==(token_id[&quot;A&quot;]), sequence) &lt; findfirst(==(token_id[&quot;B&quot;]), sequence)</code></pre><pre><code class="nohighlight hljs">is_a_before_b (generic function with 1 method)</code></pre><p>Label 1 means B comes first; label 2 means A comes first.</p><pre><code class="language-julia hljs">function sample_sequences(n_per_class, rng)
+    sequences_by_order = [Vector{Vector{Int}}(), Vector{Vector{Int}}()]
+    seen = Set{NTuple{8, Int}}()
+    token_multiset = [token_id[&quot;A&quot;], token_id[&quot;B&quot;], token_id[&quot;C&quot;], token_id[&quot;C&quot;], token_id[&quot;D&quot;], token_id[&quot;D&quot;], token_id[&quot;E&quot;], token_id[&quot;E&quot;]]
+
+    while minimum(length.(sequences_by_order)) &lt; n_per_class
+        sequence = shuffle(rng, token_multiset)
+        key = Tuple(sequence)
+        if key in seen
+            continue
+        end
+        push!(seen, key)
+
+        label = is_a_before_b(sequence) ? 2 : 1
+        if length(sequences_by_order[label]) &lt; n_per_class
+            push!(sequences_by_order[label], sequence)
+        end
+    end
+
+    return sequences_by_order[2], sequences_by_order[1]
+end
+
+a_before_b, b_before_a = sample_sequences(n_per_class, rng)
+@assert all(is_a_before_b, a_before_b)
+@assert all(sequence -&gt; !is_a_before_b(sequence), b_before_a)
+n_train = 480
+
+train_sequences = vcat(a_before_b[1:n_train], b_before_a[1:n_train])
+train_labels = vcat(fill(2, n_train), fill(1, n_train))
+test_sequences = vcat(a_before_b[n_train+1:end], b_before_a[n_train+1:end])
+test_labels = vcat(fill(2, n_per_class - n_train), fill(1, n_per_class - n_train))</code></pre><pre><code class="nohighlight hljs">240-element Vector{Int64}:
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 2
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1
+ 1</code></pre><p>One-hot encoding stacks examples along the third dimension, producing the RNN input shape <code>(features, time, batch)</code>. Labels are class-by-batch matrices.</p><pre><code class="language-julia hljs">function encode_batch(sequences)
+    encoded = [Matrix{Float32}(Flux.onehotbatch(sequence, eachindex(tokens))) for sequence in sequences]
+    return cat(encoded...; dims=3)
+end
+
+x_train = encode_batch(train_sequences)
+y_train = Flux.onehotbatch(train_labels, 1:2)
+x_test = encode_batch(test_sequences)
+y_test = Flux.onehotbatch(test_labels, 1:2)
+
+@assert size(x_train) == (length(tokens), sequence_length, length(train_sequences))
+@assert size(x_test) == (length(tokens), sequence_length, length(test_sequences))
+all_sequences = vcat(a_before_b, b_before_a)
+@assert all(count(==(token_id[&quot;A&quot;]), sequence) == 1 for sequence in all_sequences)
+@assert all(count(==(token_id[&quot;B&quot;]), sequence) == 1 for sequence in all_sequences)
+@assert all(count(==(token_id[&quot;C&quot;]), sequence) == 2 for sequence in all_sequences)
+@assert all(count(==(token_id[&quot;D&quot;]), sequence) == 2 for sequence in all_sequences)
+@assert all(count(==(token_id[&quot;E&quot;]), sequence) == 2 for sequence in all_sequences)
+
+train_data = Flux.DataLoader((x_train, y_train); batchsize=64, shuffle=true)
+test_data = Flux.DataLoader((x_test, y_test); batchsize=64)
+@show size(first(train_data)[1]) size(first(train_data)[2])</code></pre><pre><code class="nohighlight hljs">(2, 64)</code></pre><h2 id="Build-a-recurrent-classifier"><a class="docs-heading-anchor" href="#Build-a-recurrent-classifier">Build a recurrent classifier</a><a id="Build-a-recurrent-classifier-1"></a><a class="docs-heading-anchor-permalink" href="#Build-a-recurrent-classifier" title="Permalink"></a></h2><p><code>RNN</code> processes all time steps in each batch. Selecting the last state gives one vector per sequence; a dense layer maps it to the two order classes.</p><pre><code class="language-julia hljs">struct OrderClassifier{R, D, H}
+    rnn::R
+    readout::D
+    h0::H
+end
+
+Flux.@layer OrderClassifier trainable=(rnn, readout)
+
+function OrderClassifier(input_size::Int, hidden_size::Int, output_size::Int)
+    return OrderClassifier(
+        RNN(input_size =&gt; hidden_size),
+        Dense(hidden_size =&gt; output_size),
+        zeros(Float32, hidden_size),
+    )
+end
+
+function (model::OrderClassifier)(x)
+    states = model.rnn(x, model.h0)
+    return model.readout(states[:, end, :])
+end
+
+model = OrderClassifier(length(tokens), 16, 2)
+loss(m, x, y) = Flux.logitcrossentropy(m(x), y)
+opt_state = Flux.setup(Adam(0.01f0), model)</code></pre><pre><code class="nohighlight hljs">(rnn = (cell = (σ = (), Wi = Leaf(Adam(eta=0.01, beta=(0.9, 0.999), epsilon=1.0e-8), (Float32[0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0], Float32[0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0], (0.9, 0.999))), Wh = Leaf(Adam(eta=0.01, beta=(0.9, 0.999), epsilon=1.0e-8), (Float32[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], Float32[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], (0.9, 0.999))), bias = Leaf(Adam(eta=0.01, beta=(0.9, 0.999), epsilon=1.0e-8), (Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (0.9, 0.999)))),), readout = (weight = Leaf(Adam(eta=0.01, beta=(0.9, 0.999), epsilon=1.0e-8), (Float32[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], Float32[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], (0.9, 0.999))), bias = Leaf(Adam(eta=0.01, beta=(0.9, 0.999), epsilon=1.0e-8), (Float32[0.0, 0.0], Float32[0.0, 0.0], (0.9, 0.999))), σ = ()), h0 = ())</code></pre><h2 id="Train-and-evaluate"><a class="docs-heading-anchor" href="#Train-and-evaluate">Train and evaluate</a><a id="Train-and-evaluate-1"></a><a class="docs-heading-anchor-permalink" href="#Train-and-evaluate" title="Permalink"></a></h2><p>We train on mini-batches and report accuracy only on the held-out sequences.</p><pre><code class="language-julia hljs">function accuracy(model, loader)
+    correct, count = 0, 0
+    for (x, y) in loader
+        predicted = Flux.onecold(model(x), 1:2)
+        actual = Flux.onecold(y, 1:2)
+        correct += sum(predicted .== actual)
+        count += length(actual)
+    end
+    return correct / count
+end
+
+for epoch in 1:20
+    Flux.train!(loss, model, train_data, opt_state)
+    @info &quot;Order task test accuracy&quot; epoch accuracy=accuracy(model, test_data)
+end
+
+example = [token_id[t] for t in [&quot;C&quot;, &quot;A&quot;, &quot;D&quot;, &quot;B&quot;, &quot;E&quot;, &quot;C&quot;, &quot;D&quot;, &quot;E&quot;]]
+example_x = encode_batch([example])
+classes = [&quot;B before A&quot;, &quot;A before B&quot;]
+prediction = classes[Flux.onecold(model(example_x), 1:2)]
+@info &quot;Example prediction&quot; sequence=join(tokens[example]) prediction</code></pre><pre><code class="nohighlight hljs">┌ Info: Order task test accuracy
+│   epoch = 1
+└   accuracy = 0.85
+┌ Info: Order task test accuracy
+│   epoch = 2
+└   accuracy = 0.9666666666666667
+┌ Info: Order task test accuracy
+│   epoch = 3
+└   accuracy = 0.9708333333333333
+┌ Info: Order task test accuracy
+│   epoch = 4
+└   accuracy = 0.9791666666666666
+┌ Info: Order task test accuracy
+│   epoch = 5
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 6
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 7
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 8
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 9
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 10
+└   accuracy = 0.9958333333333333
+┌ Info: Order task test accuracy
+│   epoch = 11
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 12
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 13
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 14
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 15
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 16
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 17
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 18
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 19
+└   accuracy = 1.0
+┌ Info: Order task test accuracy
+│   epoch = 20
+└   accuracy = 1.0
+┌ Info: Example prediction
+│   sequence = &quot;CADBECDE&quot;
+│   prediction =
+│    1-element Vector{String}:
+└     &quot;A before B&quot;
+</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../tabular_data/">« Tabular Data</a><a class="docs-footer-nextpage" href="../model_zoo/">Models and Examples »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 3 December 2026 23:55">Thursday 3 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
