@@ -119,6 +119,7 @@ GRU
 GRUv3Cell
 GRUv3
 Flux.initialstates
+Flux.cell_outputsize
 ```
 
 ## Normalisation & Regularisation
