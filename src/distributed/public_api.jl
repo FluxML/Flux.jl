@@ -31,9 +31,33 @@ initialized(::Type{<:NCCLBackend}) = NCCL_Initialized[]
 
 Initialize the given backend. Users can supply `cuda_devices` and `amdgpu_devices` to
 initialize the backend with the given devices. These can be set to `missing` to prevent
-initialization of the given device type. If set to `nothing`, and the backend is functional
-we assign GPUs in a round-robin fashion. Finally, a list of integers can be supplied to
-initialize the backend with the given devices. A guardrail runs before `MPI.Init()` —
+initialization of the given device type.
+
+When CUDA is loaded and `cuda_devices !== missing`, every process selects one CUDA device
+and makes it current. All processes take part in this selection, and either all succeed
+or all throw the same error before any NCCL communicator exists:
+
+  - `cuda_devices = nothing` (default): a process that sees exactly one CUDA device uses
+    it (e.g. one GPU per task through `CUDA_VISIBLE_DEVICES`). Otherwise the processes on
+    one host must see the same ordered device list, and the process with node-local rank
+    `k` uses visible device `k + 1`. The node-local rank comes from an MPI shared-memory
+    split, not from the global rank. Too few visible devices is an error; devices are
+    never shared.
+  - a vector: indexed by global rank (`cuda_devices[rank + 1]`), so it needs at least one
+    entry per process; extra trailing entries are ignored. An entry is a one-based index
+    into that process's visible devices, or a CUDA device object.
+
+With `cuda_devices = missing` no CUDA device is selected and CUDA is not used; this is
+the CPU path of `MPIBackend`, and `NCCLBackend` rejects it. Every process must call
+`initialize` with the same backend and the same kind of `cuda_devices` (`missing`
+everywhere, `nothing` everywhere, or a vector everywhere). When CUDA is loaded, a
+mismatch makes all processes throw the same error.
+
+In all modes two processes on one host may not select the same physical GPU (compared by
+UUID). `NCCLBackend` construction in [`get_distributed_backend`](@ref) checks again,
+on all processes, that the current device is still the selected one. For AMDGPU, if
+`amdgpu_devices` is `nothing` and the backend is functional, GPUs are assigned in a
+round-robin fashion; a list of integers selects the given devices. A guardrail runs before `MPI.Init()` —
 including the `MPI.Init()` performed while bootstrapping `NCCLBackend`: it errors when
 the job was started by a PMIx/OpenMPI launcher (i.e. `PMIX_RANK` or
 `OMPI_COMM_WORLD_RANK` is set in the environment) while MPICH is the loaded MPI
@@ -110,6 +134,11 @@ Get the distributed backend for the given backend type. Possible values are:
 !!! danger
 
     `initialize(backend; kwargs...)` must be called before calling this function.
+
+For `NCCLBackend`, all processes must call this function in the same order. Before it
+creates the NCCL communicator, it checks on all processes that the current CUDA device is
+the one selected by `initialize`. If any process changed its device, all processes throw
+the same error and `initialized(NCCLBackend)` becomes `false`.
 """
 function get_distributed_backend(backend::Type{<:AbstractFluxDistributedBackend})
     initialized(backend) ||
@@ -232,6 +261,8 @@ end
 function __reduce! end
 
 CRC.@non_differentiable reduce!(::Any...)
+
+include("cuda_assignment.jl")
 
 ## As Flux model is an arbitrary type it's not possible to dispatch `synchronize!!`
 ## end user needs to wrap Flux model into `FluxDistributedModel`

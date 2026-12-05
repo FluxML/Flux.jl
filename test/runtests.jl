@@ -35,7 +35,8 @@ withenv("JULIA_PKG_PRECOMPILE_AUTO" => "0") do
   FLUX_TEST_CUDA     && Pkg.add(["CUDA", "cuDNN"])
   FLUX_TEST_METAL    && Pkg.add("Metal")
   (FLUX_TEST_DIST_MPI || FLUX_TEST_DIST_NCCL) && Pkg.add("MPI")
-  FLUX_TEST_DIST_NCCL && Pkg.add("NCCL")
+  # The NCCL children load CUDA and cuDNN: without cuDNN, no CUDA device is functional.
+  FLUX_TEST_DIST_NCCL && Pkg.add(["CUDA", "cuDNN", "NCCL"])
   FLUX_TEST_REACTANT  && Pkg.add("Reactant")  # must come after CUDA
 end
 Pkg.precompile()

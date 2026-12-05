@@ -24,12 +24,11 @@ function DistributedUtils.__initialize(
 
     local_rank = MPI.Comm_rank(MPI.COMM_WORLD)
 
-    if cuda_devices !== missing && functional(CUDADevice)
-        if cuda_devices === nothing
-            set_device!(CUDADevice, nothing, local_rank + 1)
-        else
-            set_device!(CUDADevice, cuda_devices[local_rank + 1])
-        end
+    # Every rank enters the collective assignment, also with `cuda_devices=missing`:
+    # a rank that skipped it would leave its peers blocked in the first collective.
+    # `missing` is recorded as "no CUDA request" and does not touch CUDA.
+    if DistributedUtils.__cuda_assignment_available()
+        __assign_cuda_device!(cuda_devices, force_cuda)
     elseif force_cuda
         error(lazy"CUDA devices are not functional and `force_cuda` is set to `true`. This is caused by backend: $(caller).")
     end
@@ -45,6 +44,52 @@ function DistributedUtils.__initialize(
     end
 
     return
+end
+
+# Collective node-local CUDA assignment (see src/distributed/cuda_assignment.jl).
+# Every world rank runs the same sequence of collectives, also when its local
+# selection fails, so that all ranks receive one verdict before any NCCL call.
+function __assign_cuda_device!(cuda_devices, force_cuda::Bool)
+    DU = DistributedUtils
+    DU.CUDA_ASSIGNMENT[] = nothing
+    DU.CUDA_ASSIGNMENT_ATTEMPT[] = nothing
+    comm = MPI.COMM_WORLD
+    rank, world = MPI.Comm_rank(comm), MPI.Comm_size(comm)
+    trace = String[]
+    shared = MPI.Comm_split_type(comm, MPI.COMM_TYPE_SHARED, rank)
+    push!(trace, "split_shared")
+    node_rank, node_size = MPI.Comm_rank(shared), MPI.Comm_size(shared)
+    group = MPI.Allreduce(rank, min, shared)
+    push!(trace, "shared_leader")
+    record = DU.__local_cuda_record(cuda_devices; rank, world, node_rank, node_size, group,
+        host=Base.Libc.gethostname(), processor=MPI.Get_processor_name(),
+        functional=cuda_devices !== missing && functional(CUDADevice), required=force_cuda)
+    records = MPI.gather(record, comm; root=0)
+    push!(trace, "gather_records")
+    # The root judges the gathered records only, not its own arguments.
+    verdict = rank == 0 ? DU.__cuda_root_verdict(records, world) : nothing
+    verdict = MPI.bcast(verdict, comm; root=0)
+    push!(trace, "broadcast_verdict")
+    MPI.free(shared)
+    push!(trace, "free_shared")
+    DU.CUDA_ASSIGNMENT_ATTEMPT[] = (; record, records, verdict, trace,
+        shared_freed=shared == MPI.COMM_NULL)
+    if !verdict.ok
+        # Every rank receives the same rejection, so every rank clears the NCCL readiness
+        # here. A rank that retries with `MPIBackend` after an earlier NCCL success would
+        # otherwise keep its readiness flag while its NCCL peers clear theirs. A later
+        # `get_distributed_backend(NCCLBackend)` would then throw on some ranks and enter
+        # the construction collectives on others, which blocks.
+        DU.NCCL_Initialized[] = false
+        error("Distributed CUDA device assignment rejected on all $world ranks " *
+              "before NCCL construction: $(verdict.reason)")
+    end
+    if verdict.cuda
+        DU.CUDA_ASSIGNMENT[] = (; rank, world, node_rank, node_size, index=record.index,
+            mode=record.mode, ordinal=record.selected.ordinal, uuid=record.selected.uuid,
+            bus_id=record.selected.bus_id)
+    end
+    return nothing
 end
 
 DistributedUtils.__get_distributed_backend(::Type{MPIBackend}) = MPIBackend(MPI.COMM_WORLD)

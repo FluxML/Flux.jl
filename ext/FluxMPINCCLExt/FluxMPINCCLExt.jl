@@ -11,6 +11,9 @@ function DistributedUtils.__initialize(
         ::Type{NCCLBackend}; cuda_devices=nothing, amdgpu_devices=missing,
         force::Bool=false)
     @assert amdgpu_devices===missing "`AMDGPU` is not supported by `NCCL`."
+    # A new attempt clears the previous readiness first, so a rejected attempt
+    # cannot leave stale success state behind.
+    DistributedUtils.NCCL_Initialized[] = false
     DistributedUtils.__initialize(
         MPIBackend; cuda_devices, force_cuda=true, caller="NCCLBackend",
         amdgpu_devices, force)
@@ -18,9 +21,32 @@ function DistributedUtils.__initialize(
     return
 end
 
+# Collective check before NCCL ID creation: every rank compares its current CUDA
+# device with the assignment validated by `initialize`. On any mismatch or error all
+# ranks clear the readiness and throw the same error; no NCCL call has happened yet.
+function __check_cuda_construction(mpi_backend::MPIBackend)
+    DU = DistributedUtils
+    comm = mpi_backend.comm
+    rank, world = MPI.Comm_rank(comm), MPI.Comm_size(comm)
+    result = DU.__cuda_construction_local(rank, world)
+    results = MPI.gather(result, comm; root=0)
+    verdict = rank == 0 ? DU.__cuda_construction_verdict(results, world) : nothing
+    verdict = MPI.bcast(verdict, comm; root=0)
+    DU.CUDA_CONSTRUCTION_CHECK[] = (; result, results, verdict,
+        trace=["gather_construction_checks", "broadcast_construction_verdict"])
+    if !verdict.ok
+        DU.NCCL_Initialized[] = false
+        DU.CUDA_ASSIGNMENT[] = nothing
+        error("NCCL backend construction rejected on all $world ranks before NCCL ID " *
+              "creation: $(verdict.reason)")
+    end
+    return nothing
+end
+
 function DistributedUtils.__get_distributed_backend(::Type{NCCLBackend})
-    unique_id = NCCL.UniqueID()  # Generate on all ranks to know the type
     mpi_backend = DistributedUtils.__get_distributed_backend(MPIBackend)
+    __check_cuda_construction(mpi_backend)
+    unique_id = NCCL.UniqueID()  # Generate on all ranks to know the type
     buf = [unique_id.internal...]
     DistributedUtils.bcast!(mpi_backend, buf; root=0)
     @set! unique_id.internal = Tuple(buf)
