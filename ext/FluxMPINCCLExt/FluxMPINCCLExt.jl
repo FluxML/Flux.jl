@@ -49,6 +49,9 @@ function DistributedUtils.__get_distributed_backend(::Type{NCCLBackend})
     unique_id = NCCL.UniqueID()  # Generate on all ranks to know the type
     buf = [unique_id.internal...]
     DistributedUtils.bcast!(mpi_backend, buf; root=0)
+    # Keep MPI progressing until every rank has received the ID before entering
+    # blocking NCCL initialization; weak-progress MPI can otherwise stall peers.
+    MPI.Barrier(mpi_backend.comm)
     @set! unique_id.internal = Tuple(buf)
 
     nranks = DistributedUtils.total_workers(mpi_backend)
