@@ -343,7 +343,12 @@ The same trick works for *L₁ regularisation* (also called Lasso), where the pe
 
 The same `OptimiserChain` mechanism can be used for other purposes, such as gradient clipping with [`ClipGrad`](@ref Optimisers.ClipGrad) or [`ClipNorm`](@ref Optimisers.ClipNorm).
 
-Besides L1 / L2 / weight decay, another common and quite different kind of regularisation is
+Besides penalising the parameters themselves, an *input-gradient penalty* can penalise how
+sensitive the model output is to changes in its input. This requires differentiating within the
+loss and therefore involves second-order AD; see [input-gradient penalties](@ref) in the
+second-order AD documentation for a runnable loss and notes on nested differentiation.
+
+Another common and quite different kind of regularisation is
 provided by the [`Dropout`](@ref Flux.Dropout) layer. This turns off some outputs of the
 previous layer during training.
 It should switch automatically, but see [`trainmode!`](@ref Flux.trainmode!) / [`testmode!`](@ref Flux.testmode!) to manually enable or disable this layer.

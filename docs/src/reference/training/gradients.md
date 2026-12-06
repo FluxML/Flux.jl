@@ -143,3 +143,31 @@ Enzyme.jl has [its own extensive documentation](https://enzymead.github.io/Enzym
 
 If you calculate a gradient within the loss function, then training will involve 2nd derivatives.
 While this is in principle supported by Zygote.jl, there are many bugs, and Enzyme.jl is probably a better choice.
+
+### Input-gradient penalties
+
+An input-gradient penalty is a regularisation term derived from the gradient of the model output with respect to its input. The following example adds the mean squared input gradient to the mean-squared error loss and takes one training step:
+
+```julia
+using Flux
+import Zygote
+
+model = Chain(
+    Dense([0.3 -0.5; 0.7 0.1], [0.2, -0.1], tanh),
+    Dense([0.6 -0.4], [0.05]),
+)
+x = [0.2 -0.7 0.4; 0.6 0.1 -0.3]
+y = [0.1 0.2 -0.3]
+
+function input_penalty(m, x)
+    gx = only(Zygote.gradient(z -> sum(m(z)), x))
+    return sum(abs2, gx) / size(x, 2)
+end
+
+loss(m, x, y) = Flux.mse(m(x), y) + 0.1 * input_penalty(m, x)
+
+opt = Flux.setup(Flux.Descent(0.01), model)
+Flux.trainstep!(loss, model, (x, y), opt)
+```
+
+Summing the scalar outputs and differentiating with respect to the batch gives the gradient for each independent example column. The explicit `Zygote.gradient` call is important: the default `Flux.gradient` wrapper does not support this nested differentiation pattern under Zygote. Replacing it with `ForwardDiff.gradient` can also omit the derivative with respect to the model parameters through the captured model. See the [nested AD guide from Lux](https://lux.csail.mit.edu/stable/manual/nested_autodiff) for related examples.
