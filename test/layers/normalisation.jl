@@ -359,6 +359,22 @@ end
     @inferred m(x)
   end
 
+  # A single spatial element per channel has undefined instance variance: with
+  # `track_stats=true` this would put -Inf/NaN in the running variance (issue #2868).
+  let m = InstanceNorm(3; affine=true, track_stats=true)
+    trainmode!(m)
+    @test_throws ArgumentError m(rand(Float32, 1, 1, 3, 4))
+    @test_throws ArgumentError m(rand(Float32, 1, 3, 4))
+    @test_throws ArgumentError gradient(m -> sum(m(rand(Float32, 1, 3, 4))), m)
+    @test all(isfinite, m.σ²)
+    @test m(rand(Float32, 2, 1, 3, 4)) isa AbstractArray  # 2 spatial elements is fine
+    testmode!(m)
+    @test m(rand(Float32, 1, 1, 3, 2)) isa AbstractArray  # inference uses the running stats
+  end
+  let m = trainmode!(InstanceNorm(3; affine=true, track_stats=false))
+    @test m(rand(Float32, 1, 1, 3, 4)) isa AbstractArray  # no running stats to corrupt
+  end
+
   @test length(Flux.trainables(InstanceNorm(10))) == 0
   @test length(Flux.trainables(InstanceNorm(10, affine=true))) == 2
   @test length(Flux.trainables(InstanceNorm(10, affine=false))) == 0

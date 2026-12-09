@@ -406,10 +406,18 @@ end
 
 @layer InstanceNorm trainable=(β,γ)
 
-function (l::InstanceNorm)(x::AbstractArray)
+function (l::InstanceNorm)(x::AbstractArray{T,N}) where {T,N}
   _norm_size_check(l, x, l.chs, 3)
+  training = _isactive(l, x)
+  if training === true && l.track_stats
+    m = prod(ntuple(i -> size(x, i), N-2))
+    m == 1 && throw(ArgumentError(
+      "InstanceNorm expected more than 1 spatial element per channel when training with `track_stats=true`, " *
+      "got input of size $(size(x)). The variance of a single value is undefined and would corrupt the running statistics; " *
+      "use a larger input or call `testmode!` for inference."))
+  end
   y = NNlib.instancenorm(l.γ, l.β, x, l.μ, l.σ², l.momentum;
-                         eps=l.ϵ, training=_isactive(l, x), track_stats=l.track_stats)
+                         eps=l.ϵ, training, track_stats=l.track_stats)
   return l.λ.(y)
 end
 
