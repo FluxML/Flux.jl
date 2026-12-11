@@ -159,12 +159,14 @@ end
     @test Flux.withgradient(sum ∘ LayerNorm(3), z).grad[1] ≈ [0.0, 0.0, 0.0]
     @test Flux.withgradient(|>, z, _duplicated(sum ∘ LayerNorm(3))).grad[1] ≈ [0.0, 0.0, 0.0]
 
-    # type instability of the recurrent layers broke the split mode (EnzymeAD/Enzyme.jl#2897)
+    # type instability of the recurrent layers broke the split mode (EnzymeAD/Enzyme.jl#2897);
+    # NNlib.scan slices `x` with Base.selectdim (@noinline Base._selectdim), so runtime activity is needed when `x` is Const
     rnnloss(m, x) = sum(m(x))
     x = randn(Float32, 3, 4, 2)
     @testset "split mode $(nameof(typeof(rnn)))" for rnn in [RNN(3 => 2), LSTM(3 => 2), GRU(3 => 2), GRUv3(3 => 2)]
         drnn = _duplicated(rnn)
-        forward, reverse = Enzyme.autodiff_thunk(ReverseSplitWithPrimal, Const{typeof(rnnloss)}, Active,
+        ad = Enzyme.set_runtime_activity(ReverseSplitWithPrimal)
+        forward, reverse = Enzyme.autodiff_thunk(ad, Const{typeof(rnnloss)}, Active,
                                                  typeof(drnn), Const{typeof(x)})
         tape, primal, _ = forward(Const(rnnloss), drnn, Const(x))
         reverse(Const(rnnloss), drnn, Const(x), 1f0, tape)
