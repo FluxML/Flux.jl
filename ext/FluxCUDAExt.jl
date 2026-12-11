@@ -2,7 +2,7 @@ module FluxCUDAExt
 
 using CUDA: CUDA, CuArray
 using ChainRulesCore: ChainRulesCore, AbstractZero, NoTangent, unthunk
-using Flux: BFloat16
+using Flux: BFloat16, DistributedUtils
 using Flux.Losses: _check_label_shape, _throw_invalid_labels, _islabels, _upcast, _upcasttype, _downcast
 import Flux.Losses: _logitce
 using NNlib: within_gradient
@@ -154,6 +154,38 @@ function __init__()
         - If cuDNN is not installed, some Flux functionalities will not be available when running on the GPU.
         """
     end
+end
+
+# CUDA inventory for the distributed device assignment (src/distributed/cuda_assignment.jl).
+# CUDA.jl 6 keeps the driver enums in CUDACore; CUDA.jl 5 defines them in CUDA.
+const _CUDA_DRIVER = isdefined(CUDA, :CUDACore) ? CUDA.CUDACore : CUDA
+
+function _pci_bus_id(dev)
+    attribute(name) = CUDA.attribute(dev, getproperty(_CUDA_DRIVER, name))
+    hex(x, pad) = uppercase(string(x; base=16, pad))
+    domain = attribute(:CU_DEVICE_ATTRIBUTE_PCI_DOMAIN_ID)
+    bus = attribute(:CU_DEVICE_ATTRIBUTE_PCI_BUS_ID)
+    device = attribute(:CU_DEVICE_ATTRIBUTE_PCI_DEVICE_ID)
+    return hex(domain, 8) * ":" * hex(bus, 2) * ":" * hex(device, 2) * ".0"
+end
+
+_device_record(dev) = (; ordinal=Int(CUDA.deviceid(dev)), uuid=string(CUDA.uuid(dev)),
+    bus_id=_pci_bus_id(dev))
+
+DistributedUtils.__cuda_inventory() = [_device_record(dev) for dev in CUDA.devices()]
+
+function DistributedUtils.__cuda_make_current!(index::Integer)
+    CUDA.device!(collect(CUDA.devices())[index])
+    return nothing
+end
+
+DistributedUtils.__cuda_current() = _device_record(CUDA.device())
+
+function DistributedUtils.__cuda_visible_index(entry::CUDA.CuDevice, inventory)
+    uuid = string(CUDA.uuid(entry))
+    index = findfirst(d -> d.uuid == uuid, inventory)
+    index === nothing && throw(ArgumentError("CUDA device GPU-$uuid is not visible to this process"))
+    return index
 end
 
 end

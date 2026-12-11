@@ -13,7 +13,8 @@ if backend_name == "mpi"
     import MPI
     const backend_type = MPIBackend
 elseif backend_name == "nccl"
-    import MPI, NCCL, CUDA
+    # MLDataDevices reports a CUDA device as functional only when cuDNN is loaded as well.
+    import MPI, NCCL, CUDA, cuDNN
     const backend_type = NCCLBackend
 else
     error("`FLUX_TEST_DISTRIBUTED_BACKEND` must be \"mpi\" or \"nccl\"; " *
