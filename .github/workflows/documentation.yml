@@ -38,7 +38,7 @@ jobs:
       - uses: julia-actions/cache@v3
       - name: Cache FashionMNIST data
         if: matrix.tutorial == 'image_classification'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.julia/datadeps/FashionMNIST
           key: fashionmnist-data-v1
@@ -47,7 +47,7 @@ jobs:
         run: echo "version=$(julia --version)" >> "$GITHUB_OUTPUT"
       - name: Cache generated tutorial
         id: tutorial-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: docs/tutorial-artifacts/${{ matrix.tutorial }}
           key: tutorial-${{ matrix.tutorial }}-${{ steps.julia-version.outputs.version }}-${{ hashFiles(format('tutorials/{0}.jl', matrix.tutorial), format('tutorials/{0}/Project.toml', matrix.tutorial), 'Project.toml', 'src/**', 'ext/**') }}
@@ -61,7 +61,7 @@ jobs:
             Literate.markdown("tutorials/${{ matrix.tutorial }}.jl", "docs/tutorial-artifacts/${{ matrix.tutorial }}";
               execute=true, flavor=Literate.CommonMarkFlavor())
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tutorial-${{ matrix.tutorial }}
           path: docs/tutorial-artifacts/${{ matrix.tutorial }}/*
@@ -77,7 +77,7 @@ jobs:
         with:
           version: '1'
       - uses: julia-actions/cache@v3
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: tutorial-*
           merge-multiple: true
