@@ -65,6 +65,36 @@ ChainRulesCore.@non_differentiable _check_sizes(ŷ::Any, y::Any)
 _sumall(x::AbstractArray) = sum(x; dims = ntuple(identity, Val(ndims(x))))
 _sumall(x) = x
 
+# A bare integer target for crossentropy is the class label of one sample, the same as `fill(y)`,
+# so `ŷ` must be a vector. A Bool is left alone, as `true`/`false` is more likely meant as a dense target.
+_isbarelabel(ŷ, y) = false
+_isbarelabel(ŷ::AbstractArray, y::Integer) = !(y isa Bool)
+
+# The label of a single sample is one class label, so `ŷ` must be a vector. Without this check, a
+# `1×1` prediction passes `_check_sizes`, as the label has no dimensions.
+_check_single_label(ŷ, y) = nothing
+function _check_single_label(ŷ::AbstractArray, y::Union{Integer, AbstractArray{<:Integer, 0}})
+  y isa Bool || ndims(ŷ) == 1 || throw(DimensionMismatch(
+    "a single class label needs a vector ŷ, got ŷ of size $(size(ŷ)); use a vector of labels for a batch"))
+end
+
+# Loss of a single sample with the class label `y`, as the loss of a batch of one: `ŷ` becomes a column,
+# and `y` a label array made like `ŷ`, so that on a GPU it lives on the device. Zygote gives a CPU array
+# as the gradient of a 0-dimensional GPU array, so the sample isn't a 0-dimensional array on the way.
+function _single_label_loss(loss, ŷ::AbstractArray, y::Integer, dims, agg; kw...)
+  _check_single_label(ŷ, y)
+  dims == 1 || throw(ArgumentError("dims = $dims is not a dimension of ŷ, which has size $(size(ŷ))"))
+  l = loss(reshape(ŷ, :, 1), _label_array(ŷ, y); dims, agg = identity, kw...)
+  return agg === identity ? _sample_loss(l) : agg(l)
+end
+
+# With `agg = identity`, the loss of one sample like that of a label `fill(y)`: a scalar on the CPU,
+# where a broadcast over 0-dimensional arrays gives a scalar, and an array without dimensions on a GPU.
+_sample_loss(l::Array) = only(l)
+_sample_loss(l::AbstractArray) = reshape(l, ())
+
+_label_array(ŷ::AbstractArray, y::Integer) = fill!(similar(ŷ, typeof(y), 1), y)
+
 # Whether `y` holds class labels for `ŷ` along `dims` rather than having the size of `ŷ`: an
 # integer array with dimension `dims` dropped, or a one-hot array along `dims == 1`.
 _islabels(ŷ, y, dims) = false
@@ -121,3 +151,5 @@ _throw_invalid_labels(y, C) = throw(ArgumentError(
 
 ChainRulesCore.@non_differentiable _islabels(::Any...)
 ChainRulesCore.@non_differentiable _label_indices(::Any...)
+ChainRulesCore.@non_differentiable _label_array(::Any...)
+ChainRulesCore.@non_differentiable _check_single_label(::Any...)
