@@ -406,16 +406,26 @@ end
 
 @layer InstanceNorm trainable=(β,γ)
 
-function (l::InstanceNorm)(x::AbstractArray{T,N}) where {T,N}
-  _norm_size_check(l, x, l.chs, 3)
-  training = _isactive(l, x)
+# A single spatial element per channel has undefined instance variance, and the Bessel
+# correction in NNlib would write -Inf/NaN into the running variance. `training` comes
+# from `_isactive`, called outside this function: inside a non-differentiable call,
+# `within_gradient` would be `false` and the check skipped. `_norm_size_check` has
+# already ensured `ndims(x) >= 3`.
+function _instancenorm_spatial_check(l, x::AbstractArray, training)
   if training === true && l.track_stats
-    m = prod(ntuple(i -> size(x, i), N-2))
-    m == 1 && throw(ArgumentError(
+    prod(Base.front(Base.front(size(x)))) == 1 && throw(ArgumentError(
       "InstanceNorm expected more than 1 spatial element per channel when training with `track_stats=true`, " *
       "got input of size $(size(x)). The variance of a single value is undefined and would corrupt the running statistics; " *
       "use a larger input or call `testmode!` for inference."))
   end
+  return nothing
+end
+ChainRulesCore.@non_differentiable _instancenorm_spatial_check(::Any...)
+
+function (l::InstanceNorm)(x::AbstractArray)
+  _norm_size_check(l, x, l.chs, 3)
+  training = _isactive(l, x)
+  _instancenorm_spatial_check(l, x, training)
   y = NNlib.instancenorm(l.γ, l.β, x, l.μ, l.σ², l.momentum;
                          eps=l.ϵ, training, track_stats=l.track_stats)
   return l.λ.(y)
