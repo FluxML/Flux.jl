@@ -400,6 +400,9 @@ end
 Return a depthwise convolutional layer, that is a [`Conv`](@ref) layer with number of
 groups equal to the number of input channels.
 
+A `weight` array has size `(filter..., in, multiplier)`, with `weight[.., c, m]` the `m`-th
+filter of input channel `c`, which gives output channel `(c-1) * multiplier + m`.
+
 See [`Conv`](@ref) for a description of the arguments.
 
 # Examples
@@ -424,7 +427,10 @@ end
 
 function DepthwiseConv(w::AbstractArray{T,N}, bias = true, σ = identity;
                   stride = 1, pad = 0, dilation = 1, pad_mode = :zeros) where {T,N}
-  w2 = reshape(w, size(w)[1:end-2]..., 1, :)
+  # `w[.., c, m]` is filter `m` of input channel `c`. With `groups = in`, output channel
+  # `(c-1) * multiplier + m` is the one that sees input channel `c`, so put `m` first.
+  w1 = size(w, N) == 1 ? w : permutedims(w, (ntuple(identity, N-2)..., N, N-1))
+  w2 = reshape(w1, size(w)[1:end-2]..., 1, :)
   Conv(w2, bias, σ; groups = size(w)[end-1], stride, pad, dilation, pad_mode)
 end
 
