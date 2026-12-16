@@ -39,6 +39,14 @@ end
             is_primitive=true, perf_flag=:none, mode=Mooncake.ReverseMode,
         )
     end
+    @testset "Float16" begin
+        x, y = randn(Float16, 3), randn(Float16, 3)
+        g = Flux.gradient(Flux.mse, AutoMooncake(), x, y)
+        gz = Flux.gradient(Flux.mse, AutoZygote(), x, y)
+        @test eltype(g[1]) == eltype(g[2]) == Float16
+        @test g[1] ≈ gz[1]
+        @test g[2] ≈ gz[2]
+    end
 end
 
 @testset "mooncake gradient through f64" begin
