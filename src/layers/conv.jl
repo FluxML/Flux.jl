@@ -585,10 +585,13 @@ true
 """
 struct AdaptiveMaxPool{S, O}
   out::NTuple{O, Int}
-  AdaptiveMaxPool(out::NTuple{O, Int}) where O = new{O + 2, O}(out)
+  function AdaptiveMaxPool(out::NTuple{O, Int}) where O
+    _adaptive_pool_out_check(AdaptiveMaxPool, out)
+    new{O + 2, O}(out)
+  end
 end
 
-function (a::AdaptiveMaxPool{S})(x::AbstractArray{T, S}) where {S, T}
+function (a::AdaptiveMaxPool)(x::AbstractArray)
   _pool_size_check(a, a.out, x)
   insize = size(x)[1:end-2]
   outsize = a.out
@@ -628,10 +631,13 @@ true
 """
 struct AdaptiveMeanPool{S, O}
   out::NTuple{O, Int}
-  AdaptiveMeanPool(out::NTuple{O, Int}) where O = new{O + 2, O}(out)
+  function AdaptiveMeanPool(out::NTuple{O, Int}) where O
+    _adaptive_pool_out_check(AdaptiveMeanPool, out)
+    new{O + 2, O}(out)
+  end
 end
 
-function (a::AdaptiveMeanPool{S})(x::AbstractArray{T, S}) where {S, T}
+function (a::AdaptiveMeanPool)(x::AbstractArray)
   _pool_size_check(a, a.out, x)
   insize = size(x)[1:end-2]
   outsize = a.out
@@ -857,4 +863,9 @@ function _adaptive_pool_size_check(layer, insize::Tuple)
     " in each spatial dimension, but got spatial size ", insize)))
 end
 ChainRulesCore.@non_differentiable _adaptive_pool_size_check(::Any, ::Any)
+
+function _adaptive_pool_out_check(layer, out::Tuple)
+  all(>(0), out) || throw(ArgumentError(LazyString(layer,
+    " needs a positive output size in each spatial dimension, but got ", out)))
+end
 

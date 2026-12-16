@@ -14,6 +14,14 @@
   @test_throws DimensionMismatch AdaptiveMeanPool((5,))(rand(Float32, 3, 1, 1))
   @test_throws DimensionMismatch AdaptiveMeanPool((2, 20))(x)
   @test size(AdaptiveMeanPool((3,))(rand(Float32, 3, 1, 1))) == (3, 1, 1)
+  # wrong input rank should give a DimensionMismatch, not a MethodError
+  @test_throws DimensionMismatch AdaptiveMaxPool((2, 2))(randn(Float32, 4, 4, 3))
+  @test_throws DimensionMismatch AdaptiveMeanPool((2, 2))(randn(Float32, 4, 4, 3, 2, 1))
+  # non-positive output sizes are rejected at construction
+  for layer in (AdaptiveMaxPool, AdaptiveMeanPool)
+    @test_throws ArgumentError layer((0, 2))
+    @test_throws ArgumentError layer((-1, 2))
+  end
   gmp = GlobalMaxPool()
   @test size(gmp(x)) == (1, 1, 3, 2)
   gmp = GlobalMeanPool()
