@@ -1,5 +1,44 @@
-# Internal function, used only for layers defined in this file.
-_isactive(m, x) = isnothing(m.active) ? NNlib.within_gradient(x) : m.active
+"""
+    Flux.isactive(layer, x) -> Bool
+
+Return `true` if `layer` runs in training mode on the input `x`, and `false` if it runs in test mode.
+This is for layers which behave differently in the two modes, such as [`Dropout`](@ref) and [`BatchNorm`](@ref).
+
+If the mode was set by hand, with [`trainmode!`](@ref), [`testmode!`](@ref) or the keyword `active`,
+this returns that mode. Otherwise the mode is automatic, and this is `true` only within a `gradient` call,
+see [`NNlib.within_gradient`](@ref NNlib.NNlib.within_gradient).
+
+It must therefore be called in the code being differentiated, such as the forward pass of a layer.
+Before the call to `gradient`, an automatic mode is still reported as `false`.
+
+# Examples
+```jldoctest
+julia> d = Dropout(0.5);
+
+julia> Flux.isactive(d, [1.0, 2.0])
+false
+
+julia> gradient(x -> Flux.isactive(d, x) ? 10x : x, 2.0)  # true within gradient
+(10.0,)
+
+julia> Flux.isactive(trainmode!(d), [1.0, 2.0])
+true
+```
+
+A layer which holds a `Dropout` can use this to skip it at inference. For example, this lets
+`NNlib.scaled_dot_product_attention` use its faster fused implementation, which needs `fdrop = identity`:
+```julia
+fdrop = Flux.isactive(d, q) ? d : identity
+y = NNlib.scaled_dot_product_attention(q, k, v; fdrop)
+```
+"""
+function isactive(layer, x)
+  active = layer.active  # read the field once, so that the result is inferred as a Bool
+  return isnothing(active) ? NNlib.within_gradient(x) : active
+end
+
+# The name before `isactive` became public, still used by other packages.
+const _isactive = isactive
 
 # Internal function, used only in this file.
 _tidy_active(mode::Bool) = mode
@@ -80,7 +119,7 @@ end
 
 @layer Dropout trainable=()
 
-(a::Dropout)(x) = dropout(a.rng, x, a.p * _isactive(a, x); dims=a.dims)
+(a::Dropout)(x) = dropout(a.rng, x, a.p * isactive(a, x); dims=a.dims)
 
 testmode!(m::Dropout, mode=true) =
   (m.active = isnothing(_tidy_active(mode)) ? nothing : !mode; m)
@@ -133,7 +172,7 @@ end
 @layer AlphaDropout trainable=()
 
 function (a::AlphaDropout)(x::AbstractArray{T}) where T
-  _isactive(a, x) || return x
+  isactive(a, x) || return x
   p = a.p
   iszero(p) && return x
   isone(p) && return sign.(x) .* T(0)
@@ -312,7 +351,7 @@ ChainRulesCore.@non_differentiable _norm_size_check(::Any...)
 
 function (BN::BatchNorm)(x::AbstractArray{T,N}) where {T,N}
   _norm_size_check(BN, x, BN.chs, 2)
-  training = _isactive(BN, x)
+  training = isactive(BN, x)
   if training === true
     m = prod(size(x)) ÷ size(x, N-1)
     m == 1 && throw(ArgumentError(
@@ -409,7 +448,7 @@ end
 function (l::InstanceNorm)(x::AbstractArray)
   _norm_size_check(l, x, l.chs, 3)
   y = NNlib.instancenorm(l.γ, l.β, x, l.μ, l.σ², l.momentum;
-                         eps=l.ϵ, training=_isactive(l, x), track_stats=l.track_stats)
+                         eps=l.ϵ, training=isactive(l, x), track_stats=l.track_stats)
   return l.λ.(y)
 end
 
