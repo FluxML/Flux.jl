@@ -293,6 +293,29 @@ end
   m = @autosize (3, 4, 5) LayerNorm(_)
   @test rand(3, 6, 7) |> m |> size == (3, 6, 7)
 
+  # so does Scale, as its docstring says:
+  m = @autosize (3, 4, 5) Flux.Scale(_)
+  @test m.scale |> size == (3,)
+  @test rand(3, 6, 7) |> m |> size == (3, 6, 7)
+
+  # recurrent layers take (in, len, batch_size), so they go by the first dimension, not the length:
+  for R in (RNN, LSTM, GRU, GRUv3)
+    m = @autosize (3, 10, 4) R(_ => 5)
+    @test m.cell.Wi |> size |> last == 3
+    @test rand(Float32, 3, 10, 4) |> m |> size == (5, 10, 4)
+    m = @autosize (3, 10) R(_ => 5)  # unbatched (in, len)
+    @test m.cell.Wi |> size |> last == 3
+  end
+  m = @autosize (3, 10, 4) Chain(Dense(_ => 8), LSTM(_ => 16), Dense(_ => 2))
+  @test m[2].cell.Wi |> size |> last == 8
+  @test rand(Float32, 3, 10, 4) |> m |> size == (2, 10, 4)
+  m = @autosize (3, 10, 4) Chain(RNN(_ => 6; return_state = true), first, GRU(_ => 2))
+  @test m[3].cell.Wi |> size |> last == 6
+  for C in (RNNCell, LSTMCell, GRUCell, GRUv3Cell)
+    m = @autosize (3, 4) C(_ => 5)
+    @test m.Wi |> size |> last == 3
+  end
+
   m = @autosize (3, 3, 10) LayerNorm(_, _)  # does not check that sizes match
   @test rand(3, 3, 10) |> m |> size == (3, 3, 10)
   
