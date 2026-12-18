@@ -93,7 +93,9 @@ function Recurrence(cell; return_state = false)
   return Recurrence{return_state, typeof(cell)}(cell)
 end
 
-(rnn::Recurrence)(x::AbstractArray) = rnn(x, initialstates(rnn))
+(rnn::Recurrence)(x::AbstractArray) = rnn(x, _recurrence_initialstates(rnn.cell, x))
+
+_recurrence_initialstates(cell, x) = initialstates(cell)
 
 function (rnn::Recurrence{false})(x::AbstractArray, state)
   first(scan(rnn.cell, x, state))

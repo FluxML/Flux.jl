@@ -320,12 +320,25 @@ mutable struct LazyLayer
   layer
 end
 
-function (l::LazyLayer)(x::AbstractArray, ys::AbstractArray...)
+# The extra arguments may not be arrays, e.g. the `(h, c)` state of an `LSTMCell`.
+function (l::LazyLayer)(x::AbstractArray, ys...)
   l.layer === nothing || return l.layer(x, ys...)
   made = l.make(x)  # for something like `Bilinear((_,__) => 7)`, perhaps need `make(xy...)`, later.
   y = made(x, ys...)
   l.layer = made  # mutate after we know that call worked
   return y
+end
+
+# Inside `@autosize`, a cell whose constructor contains `_` is a `LazyLayer` until it is called.
+# `Recurrence` asks its cell for the initial state before calling it, so build the cell first,
+# from one time step of the sequence, which is the input the cell itself receives.
+function _recurrence_initialstates(cell::LazyLayer, x::AbstractArray)
+  made = cell.layer
+  if made === nothing
+    made = cell.make(first(eachslice(x, dims = 2)))
+    cell.layer = made
+  end
+  return initialstates(made)
 end
 
 function striplazy(m)
