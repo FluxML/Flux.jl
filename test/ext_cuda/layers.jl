@@ -38,10 +38,13 @@ GroupedConvTranspose(args...) = ConvTranspose(args..., groups = 5)
 for act in ACTIVATIONS
   r = rand(Float32, 28, 28, 1, 1)
   conv_layers = [Conv, ConvNoBias,
-                 ConvTranspose, ConvTransposeNoBias,
                  CrossCor, CrossCorNoBias,
                  DepthwiseConv, DepthwiseConvNoBias]
   gpu_gradtest("Convolution with $act", conv_layers, r, (2,2), 1=>3, act)
+
+  # cuDNN can use TF32 for ConvTranspose weight gradients even with few channels.
+  gpu_gradtest("ConvTranspose with $act", [ConvTranspose, ConvTransposeNoBias], r, (2,2), 1=>3, act,
+    rtol=1e-3)
 
   groupedconv = [GroupedConv, GroupedConvTranspose]
   # with 100 channels cuDNN may pick a TF32 kernel, accurate to about 1e-3
