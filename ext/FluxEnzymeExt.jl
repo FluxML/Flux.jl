@@ -8,6 +8,7 @@ import Enzyme
 using Enzyme: EnzymeCore, EnzymeRules, Active, Const, Duplicated, autodiff, ReverseWithPrimal, Reverse
 
 EnzymeRules.inactive(::typeof(Flux.Losses._check_sizes), args...) = true
+EnzymeRules.inactive(::typeof(Flux.Losses._check_huber_delta), args...) = true
 
 ### gradient & withgradient
 function Flux.gradient(f::F, adtype::AutoEnzyme, x::Vararg{Any,N}; zero::Bool=true) where {F,N}
