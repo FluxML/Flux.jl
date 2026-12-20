@@ -211,6 +211,22 @@ end
   @test size(m[3].weight) == (3, 3, 8, 4)
 end
 
+@testset "activation functions" begin
+  @testset "$f" for f in NNlib.ACTIVATIONS
+    @test outputsize(Dense(3 => 4, getfield(NNlib, f)), (3, 1)) == (4, 1)
+  end
+
+  # functions from Base and SpecialFunctions, see #2588
+  SF = Flux.NilNumber.SpecialFunctions
+  @testset "$f" for f in [sin, cos, atan, sinh, cbrt, exp2, sinc,
+                          SF.erf, SF.erfc, SF.erfcx, SF.loggamma, SF.digamma, SF.expint, SF.besselj0]
+    @test outputsize(Dense(3 => 4, f), (3, 1)) == (4, 1)
+  end
+
+  m = @autosize (3, 1) Chain(Dense(_ => 4, gelu_erf), Dense(_ => 5, x -> x + sin(x)^2), Dense(_ => 2))
+  @test size(m[3].weight) == (2, 5)
+end
+
 @testset "normalisation" begin
   m = Dropout(0.1)
   @test outputsize(m, (10, 10)) == (10, 10)
