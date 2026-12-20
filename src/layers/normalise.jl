@@ -310,15 +310,21 @@ function _norm_size_check(layer, x::AbstractArray, chs::Integer, mindims::Intege
 end
 ChainRulesCore.@non_differentiable _norm_size_check(::Any...)
 
-function (BN::BatchNorm)(x::AbstractArray{T,N}) where {T,N}
+function _batchnorm_sample_check(x::AbstractArray{T,N}, training) where {T,N}
+  if training === true
+    m = prod(ntuple(i -> i == N - 1 ? 1 : size(x, i), Val(N)))
+    m <= 1 && throw(ArgumentError(LazyString(
+      "BatchNorm expected more than 1 value per channel when training, got input of size ", size(x), ". ",
+      "The batch variance of ", m, " value", m == 1 ? "" : "s", " is undefined; ",
+      "use a larger batch or call `testmode!` for inference.")))
+  end
+end
+ChainRulesCore.@non_differentiable _batchnorm_sample_check(::Any...)
+
+function (BN::BatchNorm)(x::AbstractArray)
   _norm_size_check(BN, x, BN.chs, 2)
   training = _isactive(BN, x)
-  if training === true
-    m = prod(size(x)) ÷ size(x, N-1)
-    m == 1 && throw(ArgumentError(
-      "BatchNorm expected more than 1 value per channel when training, got input of size $(size(x)). " *
-      "The batch variance of a single value is undefined; use a larger batch or call `testmode!` for inference."))
-  end
+  _batchnorm_sample_check(x, training)
   y = NNlib.batchnorm(BN.γ, BN.β, x, BN.μ, BN.σ², BN.momentum;
                       eps=BN.ϵ, training, track_stats=BN.track_stats)
   return BN.λ.(y)
