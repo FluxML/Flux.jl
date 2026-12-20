@@ -216,6 +216,31 @@ end
 
   # Test that we cannot ask for non-integer multiplication factors
   @test_throws AssertionError DepthwiseConv((2,2), 3=>10)
+
+  # from a weight array: `w[.., c, m]` is filter `m` of input channel `c`
+  w = zeros(Float32, 1, 2, 2)
+  w[1, 1, :] .= [1, 10]
+  w[1, 2, :] .= [100, 1000]
+  m4 = DepthwiseConv(w, false)
+  @test vec(m4(reshape(Float32[1, 0], 1, 2, 1))) == [1, 10, 0, 0]
+  @test vec(m4(reshape(Float32[0, 1], 1, 2, 1))) == [0, 0, 100, 1000]
+
+  # NNlib's depthwiseconv takes the weight as (filter..., multiplier, in)
+  @testset "weight array, $(nd)D, multiplier $mult" for nd in (1, 2, 3), mult in (1, 2, 3)
+    cin = 3
+    w = randn(Float32, ntuple(i -> i + 1, nd)..., cin, mult)
+    b = randn(Float32, cin * mult)
+    x = randn(Float32, ntuple(_ -> 6, nd)..., cin, 2)
+    perm = (ntuple(identity, nd)..., nd + 2, nd + 1)
+    m = DepthwiseConv(w, b, relu; stride = 2, pad = 1)
+    @test size(m.weight) == (size(w)[1:nd]..., 1, cin * mult)
+    @test m(x) ≈ relu.(NNlib.depthwiseconv(x, permutedims(w, perm); stride = 2, pad = 1) .+
+                       reshape(b, ntuple(_ -> 1, nd)..., :, 1))
+  end
+  # with multiplier 1, the layer still shares the given array
+  w1 = rand(Float32, 3, 3, 4, 1)
+  @test DepthwiseConv(w1).weight == reshape(w1, 3, 3, 1, 4)
+  @test pointer(DepthwiseConv(w1).weight) == pointer(w1)
 end
 
 @testset "ConvTranspose" begin
