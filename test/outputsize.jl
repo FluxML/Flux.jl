@@ -162,9 +162,15 @@ end
 
   m = AdaptiveMaxPool((2, 2))
   @test outputsize(m, (10, 10, 3, 1)) == (2, 2, 3, 1)
+  @test outputsize(m, (10, 10, 3); padbatch=true) == (2, 2, 3, 1)
+  @test_throws DimensionMismatch outputsize(m, (10, 10, 3); padbatch=false)
+  @test_throws DimensionMismatch outputsize(m, (10, 10, 10, 3, 1); padbatch=false)
 
   m = AdaptiveMeanPool((2, 2))
   @test outputsize(m, (10, 10, 3, 1)) == (2, 2, 3, 1)
+  @test outputsize(m, (10, 10, 3); padbatch=true) == (2, 2, 3, 1)
+  @test_throws DimensionMismatch outputsize(m, (10, 10, 3); padbatch=false)
+  @test_throws DimensionMismatch outputsize(m, (10, 10, 10, 3, 1); padbatch=false)
 
   m = GlobalMaxPool()
   @test outputsize(m, (10, 10, 3, 1)) == (1, 1, 3, 1)

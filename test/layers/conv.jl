@@ -12,8 +12,34 @@
   # output larger than the input should give a clear error, not a DivideError
   @test_throws DimensionMismatch AdaptiveMaxPool((5,))(rand(Float32, 3, 1, 1))
   @test_throws DimensionMismatch AdaptiveMeanPool((5,))(rand(Float32, 3, 1, 1))
+  @test_throws DimensionMismatch AdaptiveMaxPool((2, 20))(x)
   @test_throws DimensionMismatch AdaptiveMeanPool((2, 20))(x)
   @test size(AdaptiveMeanPool((3,))(rand(Float32, 3, 1, 1))) == (3, 1, 1)
+  @test size(AdaptiveMaxPool((3,))(rand(Float32, 6, 4, 2))) == (3, 4, 2)
+  @test size(AdaptiveMaxPool((2, 3, 2))(rand(Float32, 4, 6, 4, 5, 2))) == (2, 3, 2, 5, 2)
+  @test size(AdaptiveMeanPool((2, 3, 2))(rand(Float32, 4, 6, 4, 5, 2))) == (2, 3, 2, 5, 2)
+
+  @testset "Adaptive pooling input-rank validation" begin
+    for Pool in (AdaptiveMaxPool, AdaptiveMeanPool)
+      layer2d = Pool((2, 2))
+      @test_throws DimensionMismatch layer2d(rand(Float32, 10, 10, 3))
+      @test_throws DimensionMismatch layer2d(rand(Float32, 10, 10, 10, 3, 2))
+      @test_throws DimensionMismatch Flux.outputsize(layer2d, (10, 10, 3); padbatch=false)
+      @test_throws DimensionMismatch Flux.outputsize(layer2d, (10, 10, 10, 3, 2); padbatch=false)
+
+      layer1d = Pool((2,))
+      @test_throws DimensionMismatch layer1d(rand(Float32, 10, 3))
+      @test_throws DimensionMismatch layer1d(rand(Float32, 10, 10, 3, 2))
+    end
+  end
+
+  @testset "Adaptive pooling non-positive output dimensions" begin
+    for Pool in (AdaptiveMaxPool, AdaptiveMeanPool)
+      for bad_out in ((0, 2), (-1, 2), (2, 0), (2, -1), (0,), (-2,), (2, 0, 2))
+        @test_throws ArgumentError Pool(bad_out)
+      end
+    end
+  end
   gmp = GlobalMaxPool()
   @test size(gmp(x)) == (1, 1, 3, 2)
   gmp = GlobalMeanPool()

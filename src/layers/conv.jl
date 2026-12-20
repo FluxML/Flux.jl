@@ -591,10 +591,13 @@ true
 """
 struct AdaptiveMaxPool{S, O}
   out::NTuple{O, Int}
-  AdaptiveMaxPool(out::NTuple{O, Int}) where O = new{O + 2, O}(out)
+  function AdaptiveMaxPool(out::NTuple{O, Int}) where O
+    _adaptive_pool_out_check(AdaptiveMaxPool, out)
+    return new{O + 2, O}(out)
+  end
 end
 
-function (a::AdaptiveMaxPool{S})(x::AbstractArray{T, S}) where {S, T}
+function (a::AdaptiveMaxPool)(x::AbstractArray)
   _pool_size_check(a, a.out, x)
   insize = size(x)[1:end-2]
   outsize = a.out
@@ -634,10 +637,13 @@ true
 """
 struct AdaptiveMeanPool{S, O}
   out::NTuple{O, Int}
-  AdaptiveMeanPool(out::NTuple{O, Int}) where O = new{O + 2, O}(out)
+  function AdaptiveMeanPool(out::NTuple{O, Int}) where O
+    _adaptive_pool_out_check(AdaptiveMeanPool, out)
+    return new{O + 2, O}(out)
+  end
 end
 
-function (a::AdaptiveMeanPool{S})(x::AbstractArray{T, S}) where {S, T}
+function (a::AdaptiveMeanPool)(x::AbstractArray)
   _pool_size_check(a, a.out, x)
   insize = size(x)[1:end-2]
   outsize = a.out
@@ -856,6 +862,11 @@ function _pool_size_check(layer, tup::Tuple, x::AbstractArray)
     " expects ndims(input) == ", N, ", but got ", summary(x))))
 end
 ChainRulesCore.@non_differentiable _pool_size_check(::Any, ::Any)
+
+function _adaptive_pool_out_check(layer, out::Tuple)
+  all(>(0), out) || throw(ArgumentError(LazyString(layer,
+    " requires strictly positive output dimensions, got ", out)))
+end
 
 function _adaptive_pool_size_check(layer, insize::Tuple)
   all(insize .>= layer.out) || throw(DimensionMismatch(LazyString("layer ", layer,
