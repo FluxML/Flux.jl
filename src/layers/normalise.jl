@@ -310,15 +310,21 @@ function _norm_size_check(layer, x::AbstractArray, chs::Integer, mindims::Intege
 end
 ChainRulesCore.@non_differentiable _norm_size_check(::Any...)
 
-function (BN::BatchNorm)(x::AbstractArray{T,N}) where {T,N}
+function _batchnorm_sample_check(x::AbstractArray{T,N}, training) where {T,N}
+  if training === true
+    m = prod(ntuple(i -> i == N - 1 ? 1 : size(x, i), Val(N)))
+    m <= 1 && throw(ArgumentError(LazyString(
+      "BatchNorm expected more than 1 value per channel when training, got input of size ", size(x), ". ",
+      "The batch variance of ", m, " value", m == 1 ? "" : "s", " is undefined; ",
+      "use a larger batch or call `testmode!` for inference.")))
+  end
+end
+ChainRulesCore.@non_differentiable _batchnorm_sample_check(::Any...)
+
+function (BN::BatchNorm)(x::AbstractArray)
   _norm_size_check(BN, x, BN.chs, 2)
   training = _isactive(BN, x)
-  if training === true
-    m = prod(size(x)) ÷ size(x, N-1)
-    m == 1 && throw(ArgumentError(
-      "BatchNorm expected more than 1 value per channel when training, got input of size $(size(x)). " *
-      "The batch variance of a single value is undefined; use a larger batch or call `testmode!` for inference."))
-  end
+  _batchnorm_sample_check(x, training)
   y = NNlib.batchnorm(BN.γ, BN.β, x, BN.μ, BN.σ², BN.momentum;
                       eps=BN.ϵ, training, track_stats=BN.track_stats)
   return BN.λ.(y)
@@ -406,10 +412,28 @@ end
 
 @layer InstanceNorm trainable=(β,γ)
 
+# A single spatial element per channel has undefined instance variance, and the Bessel
+# correction in NNlib would write -Inf/NaN into the running variance. `training` comes
+# from `_isactive`, called outside this function: inside a non-differentiable call,
+# `within_gradient` would be `false` and the check skipped. `_norm_size_check` has
+# already ensured `ndims(x) >= 3`.
+function _instancenorm_spatial_check(l, x::AbstractArray, training)
+  if training === true && l.track_stats
+    prod(Base.front(Base.front(size(x)))) == 1 && throw(ArgumentError(
+      "InstanceNorm expected more than 1 spatial element per channel when training with `track_stats=true`, " *
+      "got input of size $(size(x)). The variance of a single value is undefined and would corrupt the running statistics; " *
+      "use a larger input or call `testmode!` for inference."))
+  end
+  return nothing
+end
+ChainRulesCore.@non_differentiable _instancenorm_spatial_check(::Any...)
+
 function (l::InstanceNorm)(x::AbstractArray)
   _norm_size_check(l, x, l.chs, 3)
+  training = _isactive(l, x)
+  _instancenorm_spatial_check(l, x, training)
   y = NNlib.instancenorm(l.γ, l.β, x, l.μ, l.σ², l.momentum;
-                         eps=l.ϵ, training=_isactive(l, x), track_stats=l.track_stats)
+                         eps=l.ϵ, training, track_stats=l.track_stats)
   return l.λ.(y)
 end
 

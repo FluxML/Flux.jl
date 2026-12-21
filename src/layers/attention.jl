@@ -209,6 +209,11 @@ function (m::Attention)(q_in::AbstractArray,
   return m.out_proj(_merge_heads(x))
 end
 
+# `Chain` passes several arguments on as one tuple, and `outputsize` does the same when it is
+# given several input sizes, as for `Parallel` and `Bilinear`, which accept a tuple of arrays.
+(m::Attention)(xs::NTuple{2, AbstractArray}) = m(xs[1], xs[2])
+(m::Attention)(xs::NTuple{3, AbstractArray}) = m(xs[1], xs[2], xs[3])
+
 """
     attention_with_weights(m::Attention, q_in, k_in = q_in, v_in = k_in; [mask, bias, is_causal, q_lengths, kv_lengths])
 
