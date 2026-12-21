@@ -80,6 +80,26 @@ end
   @test occursin("22×33 Matrix{Float32}", fix_chain)
 end
 
+@testset "shared parameters in model summaries" begin
+  d = Dense(10 => 10)
+  model = Chain(Embedding(10 => 10), d, d)
+  @test occursin("# Total: 3 arrays, 210 parameters", repr("text/plain", model))
+  @test !occursin("plus", repr("text/plain", [model]))
+
+  # Distinct layers with tied weights but separate biases.
+  w = rand32(3, 4)
+  tied = Chain(Dense(w), Dense(w'))
+  @test occursin("# Total: 3 arrays, 19 parameters", repr("text/plain", tied))
+  untied = Chain(Dense(w), Dense(copy(w)'))
+  @test occursin("# Total: 4 arrays, 31 parameters", repr("text/plain", untied))
+
+  # Count the running mean and variance once, even when the layer is reused.
+  bn = BatchNorm(3)
+  stateful = repr("text/plain", Chain(Dense(3 => 3), bn, bn))
+  @test occursin("# Total: 4 trainable arrays, 18 parameters", stateful)
+  @test occursin("# plus 2 non-trainable, 6 parameters", stateful)
+end
+
 # Bug when no children, https://github.com/FluxML/Flux.jl/issues/2208
 struct NoFields end
 Flux.@layer NoFields
