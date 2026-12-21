@@ -24,23 +24,34 @@ _check_pad_mode(pad_mode) =
   throw(ArgumentError(lazy"pad_mode must be a Symbol, got $(repr(pad_mode))."))
 
 # Pad the spatial dimensions of `x` according to `pad_mode` (identity for `:zeros`,
-# whose padding is applied by the convolution itself). `pad` is a `2N`-tuple
-# `(l1, r1, …, lN, rN)` covering the first `N = ndims(x)-2` dimensions.
+# whose padding is applied by the convolution itself). `pad` is either an `N`-tuple
+# `(p1, …, pN)` of symmetric per-dimension padding or a `2N`-tuple `(l1, r1, …, lN, rN)`
+# covering the first `N = ndims(x)-2` dimensions.
 # A branch (rather than `Val`-dispatch on the runtime symbol) keeps the forward
 # pass type-inferable, which matters since `apply_pad` sits on the hot path.
 function apply_pad(pad_mode::Symbol, pad, x::AbstractArray)
   pad_mode === :zeros && return x
   dims = _pad_dims(x)
+  pad2 = _expand_pad(pad, dims)
   if pad_mode === :circular
-    return pad_circular(x, pad; dims)
+    return pad_circular(x, pad2; dims)
   elseif pad_mode === :reflect
-    return pad_reflect(x, pad; dims)
+    return pad_reflect(x, pad2; dims)
   elseif pad_mode === :replicate
-    return pad_repeat(x, pad; dims)
+    return pad_repeat(x, pad2; dims)
   else # :symmetric
-    return pad_symmetric(x, pad; dims)
+    return pad_symmetric(x, pad2; dims)
   end
 end
+
+# Expand an `N`-tuple of symmetric per-dimension padding `(p1, …, pN)` to the
+# `2N`-tuple `(p1, p1, …, pN, pN)` expected by NNlib's `pad_*` functions.
+_expand_pad(pad::NTuple{1, Integer}, ::Int) = (pad[1], pad[1])
+_expand_pad(pad::NTuple{N, Integer}, ::NTuple{N, Int}) where {N} = _double_tuple(pad)
+_expand_pad(pad::Tuple, _) = pad
+_double_tuple(::Tuple{}) = ()
+_double_tuple(t::Tuple) = (first(t), first(t), _double_tuple(Base.tail(t))...)
+ChainRulesCore.@non_differentiable _expand_pad(::Any, ::Any)
 
 # NNlib's `NTuple{2,Int}` pad methods (single spatial dim) take `dims::Int`,
 # while the multi-dim methods take a tuple of dims.
