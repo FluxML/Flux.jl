@@ -213,6 +213,7 @@ Flux._loadscalar(dst::Reactant.ConcretePJRTNumber{T}, src::Number) where {T} =
 Flux.Losses._islabels(ŷ::AbstractArray, y::Reactant.AnyTracedRArray{<:Integer}, dims::Integer) =
     ndims(y) == ndims(ŷ) - 1
 Flux.Losses._check_label_values(::Reactant.AnyTracedRArray, C) = nothing
+Flux.Losses._check_huber_delta(::Reactant.TracedRNumber) = nothing
 # Reactant's `NNlib.gather` rejects the lazy `vec` of a traced array; indexing traces to the same
 # `stablehlo.gather`.
 Flux.Losses._gather(x::Reactant.AnyTracedRArray, idx::AbstractArray) = x[idx]

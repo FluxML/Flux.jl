@@ -40,6 +40,28 @@ end
 
 @testset "huber_loss" begin
   @test Flux.huber_loss(ŷ, y) ≈ 0.20500000000000002
+  @test Flux.huber_loss(Float32[1, 0], Float32[0, 0]; delta = 0.5f0) ≈ 0.1875f0
+  @test Flux.huber_loss(Float32[0.5 1.5; 0.0 2.0], Float32[0.0 0.0; 0.0 0.0]; delta = 0.5f0, agg = sum) ≈ 1.625f0
+  @test Flux.huber_loss([1, 2], [0, 0]; delta = 1) ≈ 1.0
+  @test Flux.huber_loss(1.0, 0.0; delta = 0.5) ≈ 0.375
+  @test isnan(Flux.huber_loss(Float32[], Float32[]; delta = 0.5f0))
+  @test Flux.huber_loss(Float32[1], Float32[0]; delta = eps(Float32)) > 0
+  @test Zygote.gradient(x -> Flux.huber_loss(x, y; delta = 0.5), ŷ)[1] ≈ [-0.1, -0.5, 0.1, 0.5] ./ 4
+  @test ForwardDiff.gradient(x -> Flux.huber_loss(x, y; delta = 0.5), ŷ) ≈ [-0.1, -0.5, 0.1, 0.5] ./ 4
+  @test_throws DomainError(-1, "delta must be positive") Flux.huber_loss(ŷ, y; delta = -1)
+  @test_throws DomainError(-0.5f0, "delta must be positive") Flux.huber_loss(Float32[1], Float32[0]; delta = -0.5f0)
+  @test_throws DomainError(0, "delta must be positive") Flux.huber_loss(ŷ, y; delta = 0)
+  @test_throws DomainError(0.0, "delta must be positive") Flux.huber_loss(ŷ, y; delta = 0.0)
+  @test_throws DomainError(-0.0, "delta must be positive") Flux.huber_loss(ŷ, y; delta = -0.0)
+  @test_throws DomainError Flux.huber_loss(ŷ, y; delta = NaN)
+  @test_throws DomainError Flux.huber_loss(ŷ, y; delta = -Inf)
+  @test_throws DomainError(0.0f0, "delta must be positive") Flux.huber_loss(Float32[1], Float32[0]; delta = 1e-50)
+  @test_throws DomainError Flux.huber_loss(Float32[], Float32[]; delta = -1)
+  @test_throws DomainError Flux.huber_loss(1.0, 0.0; delta = 0)
+  @test_throws DomainError Flux.huber_loss(ŷ, y; agg = sum, delta = -1)
+  @test_throws DomainError Zygote.gradient(x -> Flux.huber_loss(x, y; delta = -1), ŷ)
+  @test_throws DomainError Zygote.gradient(x -> Flux.huber_loss(x, y; delta = 0), ŷ)
+  @test_throws DomainError ForwardDiff.gradient(x -> Flux.huber_loss(x, y; delta = -1), ŷ)
 end
 
 y = [123.0,456.0,789.0]

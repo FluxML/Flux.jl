@@ -81,11 +81,18 @@ function _huber_metric(abs_error, δ)
     ((abs_error * abs_error) * temp) * x + δ * (abs_error - x * δ) * (1 - temp)
 end
 
+function _check_huber_delta(delta::Real)
+    delta > 0 || throw(DomainError(delta, "delta must be positive"))
+    return nothing
+end
+ChainRulesCore.@non_differentiable _check_huber_delta(::Any)
+
 """
     huber_loss(ŷ, y; delta = 1, agg = mean)
 
 Return the mean of the [Huber loss](https://en.wikipedia.org/wiki/Huber_loss)
-given the prediction `ŷ` and true values `y`.
+given the prediction `ŷ` and true values `y`. The threshold `delta` must be
+positive (`delta > 0`).
 
                  | 0.5 * |ŷ - y|^2,            for |ŷ - y| <= δ
     Huber loss = |
@@ -104,8 +111,10 @@ julia> Flux.huber_loss(ŷ, 1:3, delta=0.05)  # changes behaviour as |ŷ - y| >
 ```
 """
 function huber_loss(ŷ, y; agg = mean, delta::Real = 1)
+    _check_huber_delta(delta)
     ŷ, y = _upcast(ŷ), _upcast(y)
     δ = ofeltype(ŷ, delta)
+    _check_huber_delta(δ)
     _check_sizes(ŷ, y)
     abs_error = abs.(ŷ .- y)
 
