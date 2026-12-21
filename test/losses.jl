@@ -149,10 +149,18 @@ end
       @test_throws DimensionMismatch loss(fill(0.8f0, 1, 1, 1), 1)
       @test_throws ArgumentError loss(x, 2; dims = 2)
       # the loss of the one sample, as for a label fill(2)
-      @test loss(x, 2; agg = identity) isa Real
+      @test @inferred(loss(x, 2; agg = identity)) isa Float64
+      @test @inferred(loss(x, fill(2); agg = identity)) isa Float64
       @test loss(x, 2; agg = identity) ≈ loss(x, fill(2); agg = identity)
+      @test gradient(x -> loss(x, 2; agg = identity), x)[1] ≈ gradient(x -> loss(x, target), x)[1]
+      @test gradient(x -> loss(x, fill(2); agg = identity), x)[1] ≈ gradient(x -> loss(x, target), x)[1]
       @test loss(x, 2; agg = sum) ≈ loss(x, target; agg = sum)
     end
+    # custom eps with a scalar label
+    p = softmax(ŷ)
+    @test crossentropy(p, 2; eps = 1e-3) ≈ crossentropy(p, target; eps = 1e-3)
+    @test gradient(x -> crossentropy(x, 2; eps = 1e-3), p)[1] ≈
+      gradient(x -> crossentropy(x, target; eps = 1e-3), p)[1]
     # other losses still broadcast a scalar target
     @test Flux.mse(ŷ, 1) ≈ Flux.mse(ŷ, ones(C))
   end

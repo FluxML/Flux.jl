@@ -65,35 +65,41 @@ ChainRulesCore.@non_differentiable _check_sizes(ŷ::Any, y::Any)
 _sumall(x::AbstractArray) = sum(x; dims = ntuple(identity, Val(ndims(x))))
 _sumall(x) = x
 
-# A bare integer target for crossentropy is the class label of one sample, the same as `fill(y)`,
-# so `ŷ` must be a vector. A Bool is left alone, as `true`/`false` is more likely meant as a dense target.
-_isbarelabel(ŷ, y) = false
-_isbarelabel(ŷ::AbstractArray, y::Integer) = !(y isa Bool)
+# A bare integer or 0-dimensional integer array target for crossentropy is the class label of one
+# sample, so `ŷ` must be a vector. `Bool` is left alone, as `true`/`false` is more likely meant as a dense target.
+_is_single_label(ŷ, y) = false
+_is_single_label(ŷ::AbstractArray, y::Integer) = !(y isa Bool)
+_is_single_label(ŷ::AbstractArray, y::AbstractArray{<:Integer, 0}) = eltype(y) !== Bool
 
 # The label of a single sample is one class label, so `ŷ` must be a vector. Without this check, a
 # `1×1` prediction passes `_check_sizes`, as the label has no dimensions.
-_check_single_label(ŷ, y) = nothing
-function _check_single_label(ŷ::AbstractArray, y::Union{Integer, AbstractArray{<:Integer, 0}})
-  y isa Bool || ndims(ŷ) == 1 || throw(DimensionMismatch(
+function _check_single_label(ŷ::AbstractArray, y)
+  ndims(ŷ) == 1 || throw(DimensionMismatch(
     "a single class label needs a vector ŷ, got ŷ of size $(size(ŷ)); use a vector of labels for a batch"))
 end
 
 # Loss of a single sample with the class label `y`, as the loss of a batch of one: `ŷ` becomes a column,
-# and `y` a label array made like `ŷ`, so that on a GPU it lives on the device. Zygote gives a CPU array
-# as the gradient of a 0-dimensional GPU array, so the sample isn't a 0-dimensional array on the way.
-function _single_label_loss(loss, ŷ::AbstractArray, y::Integer, dims, agg; kw...)
+# and `y` a 1-element label array on the same device as `ŷ`. This avoids 0-dimensional GPU arrays in
+# the backward pass (both Zygote's 0-dim pullback and NNlib's gather pullback).
+function _single_label_loss(loss, ŷ::AbstractArray, y, dims, agg)
   _check_single_label(ŷ, y)
   dims == 1 || throw(ArgumentError("dims = $dims is not a dimension of ŷ, which has size $(size(ŷ))"))
-  l = loss(reshape(ŷ, :, 1), _label_array(ŷ, y); dims, agg = identity, kw...)
+  l = loss(reshape(ŷ, :, 1), _label_array(ŷ, y); dims, agg = identity)
   return agg === identity ? _sample_loss(l) : agg(l)
 end
 
-# With `agg = identity`, the loss of one sample like that of a label `fill(y)`: a scalar on the CPU,
-# where a broadcast over 0-dimensional arrays gives a scalar, and an array without dimensions on a GPU.
-_sample_loss(l::Array) = only(l)
-_sample_loss(l::AbstractArray) = reshape(l, ())
+function _single_label_loss(loss, ŷ::AbstractArray, y, dims, agg, eps::Real)
+  _check_single_label(ŷ, y)
+  dims == 1 || throw(ArgumentError("dims = $dims is not a dimension of ŷ, which has size $(size(ŷ))"))
+  l = loss(reshape(ŷ, :, 1), _label_array(ŷ, y); dims, agg = identity, eps)
+  return agg === identity ? _sample_loss(l) : agg(l)
+end
+
+# With `agg = identity`, the loss of one sample as a scalar on both CPU and GPU.
+_sample_loss(l) = sum(l)
 
 _label_array(ŷ::AbstractArray, y::Integer) = fill!(similar(ŷ, typeof(y), 1), y)
+_label_array(ŷ::AbstractArray, y::AbstractArray{<:Integer, 0}) = reshape(y, 1)
 
 # Whether `y` holds class labels for `ŷ` along `dims` rather than having the size of `ŷ`: an
 # integer array with dimension `dims` dropped, or a one-hot array along `dims == 1`.

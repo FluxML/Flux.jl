@@ -69,15 +69,31 @@ end
 @testset "GPU: $loss with a scalar class label" for loss in (crossentropy, logitcrossentropy)
   x = softmax(randn(Float32, 5))
   @test loss(gpu(x), 2) ≈ loss(x, 2)
-  @test only(cpu(loss(gpu(x), 3; agg = identity))) ≈ loss(x, 3; agg = identity)
-  g = gradient(x -> loss(x, 2), gpu(x))[1]
-  @test g isa CuArray{Float32, 1}
-  @test cpu(g) ≈ gradient(x -> loss(x, 2), x)[1]
+  @test loss(gpu(x), gpu(fill(2))) ≈ loss(x, 2)
+  l_id = @inferred loss(gpu(x), 3; agg = identity)
+  @test l_id isa Float32
+  @test l_id ≈ loss(x, 3; agg = identity)
+  for y in (2, gpu(fill(2)))
+    g = gradient(x -> loss(x, y), gpu(x))[1]
+    @test g isa CuArray{Float32, 1}
+    @test cpu(g) ≈ gradient(x -> loss(x, 2), x)[1]
+    g_id = gradient(x -> loss(x, y; agg = identity), gpu(x))[1]
+    @test g_id isa CuArray{Float32, 1}
+    @test cpu(g_id) ≈ gradient(x -> loss(x, 2; agg = identity), x)[1]
+  end
   g = gradient(x -> loss(x, 2; agg = sum), gpu(x))[1]
   @test g isa CuArray{Float32, 1}
   @test cpu(g) ≈ gradient(x -> loss(x, 2; agg = sum), x)[1]
   @test_throws ArgumentError loss(gpu(x), 99)
   @test_throws DimensionMismatch loss(gpu(fill(0.8f0, 1, 1)), 2)
+  @test_throws DimensionMismatch loss(gpu(fill(0.8f0, 1, 1)), gpu(fill(2)))
+end
+@testset "GPU: crossentropy scalar label with custom eps" begin
+  x = softmax(randn(Float32, 5))
+  @test crossentropy(gpu(x), 2; eps = 1f-3) ≈ crossentropy(x, 2; eps = 1f-3)
+  g = gradient(x -> crossentropy(x, 2; eps = 1f-3), gpu(x))[1]
+  @test g isa CuArray{Float32, 1}
+  @test cpu(g) ≈ gradient(x -> crossentropy(x, 2; eps = 1f-3), x)[1]
 end
 
 @testset "GPU: fused integer-label logitcrossentropy" begin
