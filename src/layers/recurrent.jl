@@ -17,7 +17,21 @@ end
 
 # A sequence with no time steps gives an empty output and leaves the state alone. The cell is
 # not called: the output is made from the sizes given by `cell_outputsize`.
-_scan_empty(cell, x, state) = _scan_empty_output(cell, x, state), state
+_scan_empty(cell, x, state) = _scan_empty_output(cell, x, state), _scan_empty_state(cell, x, state)
+
+# The cells turn a vector state into a matrix for a batched input and promote the state eltype
+# with the input, so on an empty sequence the state comes back with the shape and eltype it
+# would have after a step, as for a non-empty sequence. The values are those of `state`.
+function _scan_empty_state(cell, x, state)
+  _empty_state(state, Base.tail(Base.tail(size(x))), _scan_eltype(cell, x, state))
+end
+
+_empty_state(s::AbstractArray, batch, ::Type{T}) where {T} = s .+ _state_zeros(s, batch, T)
+_empty_state(s::Tuple, batch, ::Type{T}) where {T} = map(si -> _empty_state(si, batch, T), s)
+_empty_state(s, batch, ::Type{T}) where {T} = s
+
+_state_zeros(s::AbstractArray, batch, ::Type{T}) where {T} = fill!(similar(s, T, size(s, 1), batch...), zero(T))
+ChainRulesCore.@non_differentiable _state_zeros(::Any...)
 
 function _scan_empty_output(cell, x, state)
   xsize = (size(x, 1), Base.tail(Base.tail(size(x)))...)
@@ -107,6 +121,8 @@ The `state` should be a valid state for the recurrent cell. If not provided, it 
 `Flux.initialstates(cell)`.
 
 The output is an array of size `out x len x batch_size`, where `out` is the output dimension of the cell.
+If a custom `cell` returns an output whose first dimension differs from the size of its state,
+define [`Flux.cell_outputsize`](@ref) so that empty sequences (length 0) produce the right output size.
 
 The operation performed is semantically equivalent to the following code:
 ```julia

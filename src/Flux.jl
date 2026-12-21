@@ -58,7 +58,7 @@ export Chain, Dense, Embedding, EmbeddingBag,
   # layers
   Bilinear, Scale,
   # utils
-  outputsize, state, create_bias, @layer, initialstates, normalise, loadmodel!,
+  outputsize, state, create_bias, @layer, initialstates, cell_outputsize, normalise, loadmodel!,
   activations, modules, flatten, rng_from_array, nfan, attention_with_weights,
   # from OneHotArrays.jl
   onehot, onehotbatch, onecold,
