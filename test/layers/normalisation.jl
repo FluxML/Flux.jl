@@ -171,13 +171,35 @@ end
     # @test y16 ≈ y  atol=1e-3
   end
 
-  # A single value per channel has undefined batch variance: error while training
-  # (matching PyTorch) instead of silently producing NaN running stats (issue #1992).
+  # A single value or zero values per channel have undefined batch statistics:
+  # error while training (matching PyTorch) instead of silently producing NaN running stats (issues #1992, #2901).
   let m = BatchNorm(1)
     trainmode!(m)
     @test_throws ArgumentError m(zeros(Float32, 1, 1))          # (C=1, N=1) => 1 value/channel
     @test_throws ArgumentError gradient(m -> sum(m(zeros(Float32, 1, 1))), m)
     @test m(reshape(Float32[0, 1, 2, 3], 4, 1, 1)) isa AbstractArray  # N=1 but 4 values/channel is fine
+  end
+  for T in (Float32, Float64), shape in ((3, 0), (4, 4, 3, 0), (0, 3, 2), (0, 4, 3, 0))
+    let m = trainmode!(BatchNorm(3)), μ0 = copy(m.μ), σ²0 = copy(m.σ²), x = randn(T, shape)
+      @test_throws ArgumentError m(x)
+      @test m.μ == μ0
+      @test m.σ² == σ²0
+      @test all(isfinite, m.μ) && all(isfinite, m.σ²)
+      testmode!(m)
+      @test size(m(x)) == shape
+      @test m.μ == μ0 && m.σ² == σ²0
+      valid = ones(T, ntuple(i -> i == length(shape) - 1 ? 3 : 2, length(shape)))
+      @test all(isfinite, m(valid))
+    end
+    let m = BatchNorm(3), μ0 = copy(m.μ), σ²0 = copy(m.σ²)
+      @test_throws ArgumentError gradient(l -> sum(l(randn(T, shape))), m)
+      @test m.μ == μ0 && m.σ² == σ²0
+    end
+  end
+  let m = trainmode!(BatchNorm(3; track_stats=false))
+    @test_throws ArgumentError m(randn(Float32, 3, 0))
+    testmode!(m)
+    @test size(m(randn(Float32, 3, 0))) == (3, 0)
   end
   let m = BatchNorm(1)
     testmode!(m)
@@ -357,6 +379,22 @@ end
     @test (@allocated m(x)) <  100_000_000
 
     @inferred m(x)
+  end
+
+  # A single spatial element per channel has undefined instance variance: with
+  # `track_stats=true` this would put -Inf/NaN in the running variance (issue #2868).
+  let m = InstanceNorm(3; affine=true, track_stats=true)
+    trainmode!(m)
+    @test_throws ArgumentError m(rand(Float32, 1, 1, 3, 4))
+    @test_throws ArgumentError m(rand(Float32, 1, 3, 4))
+    @test_throws ArgumentError gradient(m -> sum(m(rand(Float32, 1, 3, 4))), m)
+    @test all(isfinite, m.σ²)
+    @test m(rand(Float32, 2, 1, 3, 4)) isa AbstractArray  # 2 spatial elements is fine
+    testmode!(m)
+    @test m(rand(Float32, 1, 1, 3, 2)) isa AbstractArray  # inference uses the running stats
+  end
+  let m = trainmode!(InstanceNorm(3; affine=true, track_stats=false))
+    @test m(rand(Float32, 1, 1, 3, 4)) isa AbstractArray  # no running stats to corrupt
   end
 
   @test length(Flux.trainables(InstanceNorm(10))) == 0

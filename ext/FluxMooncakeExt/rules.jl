@@ -13,7 +13,7 @@ import Mooncake:
 function rrule!!(
     ::CoDual{typeof(Flux.Losses.mse)}, X::CoDual{<:Array{P}}, Y::CoDual{<:Array{P}}
 ) where {P<:IEEEFloat}
-    function flux_mse_pullback(dloss::P)
+    function flux_mse_pullback(dloss::Real)
         scale = 2dloss / length(X.x)
         @inbounds for n in eachindex(X.x, Y.x, X.dx, Y.dx)
             d = X.x[n] - Y.x[n]
@@ -31,7 +31,7 @@ function rrule!!(
     X::CoDual{<:DenseArray{P}},
     Y::CoDual{<:DenseArray{P}},
 ) where {P<:IEEEFloat}
-    function flux_mse_pullback(dloss::P)
+    function flux_mse_pullback(dloss::Real)
         scale = 2dloss / length(X.x)
         @. X.dx += scale * (X.x - Y.x)
         @. Y.dx -= scale * (X.x - Y.x)

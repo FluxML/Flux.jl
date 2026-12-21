@@ -126,15 +126,16 @@ function _layer_show(io::IO, layer, indent::Int=0, name=nothing)
   _str = isnothing(name) ? "" : "$name = "
   str = _str * _layer_string(io, layer)
   print(io, " "^indent, str, indent==0 ? "" : ",")
-  if !isempty(trainables(layer))
+  ps = trainables(layer)
+  if !isempty(ps)
     print(io, " "^max(2, (indent==0 ? 20 : 39) - indent - length(str)))
-    printstyled(io, "# ", underscorise(sum(length, trainables(layer); init=0)), " parameters"; 
-color=:light_black)
-    nonparam = _childarray_sum(length, layer) - sum(length, trainables(layer), init=0)
+    npars = sum(length, ps; init=0)
+    printstyled(io, "# ", underscorise(npars), " parameters"; color=:light_black)
+    nonparam = last(_childarray_stats(layer)) - npars
     if nonparam > 0
       printstyled(io, ", plus ", underscorise(nonparam), indent==0 ? " non-trainable" : ""; color=:light_black)
     end
-    _nan_show(io, trainables(layer))
+    _nan_show(io, ps)
   end
   indent==0 || println(io)
 end
@@ -151,11 +152,13 @@ end
 function _big_finale(io::IO, m)
   ps = trainables(m)
   if length(ps) > 2
-    pars = underscorise(sum(length, ps; init=0))
+    npars = sum(length, ps; init=0)
+    pars = underscorise(npars)
     bytes = Base.format_bytes(Base.summarysize(m))
-    noncnt = _childarray_sum(_->1, m) - length(ps)
+    narrays, nvalues = _childarray_stats(m)
+    noncnt = narrays - length(ps)
     if noncnt > 0
-      nonparam = underscorise(_childarray_sum(length, m) - sum(length, ps; init=0))
+      nonparam = underscorise(nvalues - npars)
       printstyled(io, " "^08, "# Total: ", length(ps), " trainable arrays, "; color=:light_black)
       println(io, pars, " parameters,")
       printstyled(io, " "^10, "# plus ", noncnt, " non-trainable, ", nonparam, " parameters, summarysize "; color=:light_black)
@@ -167,9 +170,18 @@ function _big_finale(io::IO, m)
   end
 end
 
-_childarray_sum(f, x::AbstractArray{<:Number}) = f(x)
-_childarray_sum(f, x) = Functors.isleaf(x) ? 0 : sum(y -> _childarray_sum(f, y), Functors.children(x), 
-init=0)
+# Match trainables' handling of tied weights, but include non-trainable arrays too.
+# fcollect visits shared leaves once. Counting only leaves skips wrappers such as Adjoint.
+function _childarray_stats(x)
+  narrays = nvalues = 0
+  for a in Functors.fcollect(x)
+    if a isa AbstractArray{<:Number} && Functors.isleaf(a)
+      narrays += 1
+      nvalues += length(a)
+    end
+  end
+  return narrays, nvalues
+end
 
 # utility functions
 

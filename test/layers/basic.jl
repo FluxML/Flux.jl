@@ -524,4 +524,66 @@ end
 
   @test PairwiseFusion(vcat, x->x.+1, x->x.+2, x->x.^3)(2, 10, 20) == (3, [5, 12], [125, 1728, 8000])
   @test PairwiseFusion(vcat, x->x.+1, x->x.+2, x->x.^3)(7) == (8, [10, 9], [1000, 729, 343])
+
+  unused_conn = (a, b) -> error("connection should not be called")
+
+  @testset "one and named layers" begin
+    pf1 = PairwiseFusion(unused_conn, x -> x .+ 1)
+    @test (@inferred pf1(2.0f0)) == (3.0f0,)
+    @test (@inferred pf1((2.0f0,))) == (3.0f0,)
+    @test_throws ArgumentError pf1()
+    @test_throws ArgumentError pf1(2.0f0, 3.0f0)
+    @test_throws ArgumentError pf1((2.0f0, 3.0f0))
+
+    pf1_kw = PairwiseFusion(+; only = x -> x .+ 1)
+    @test (@inferred pf1_kw(2.0f0)) == (3.0f0,)
+    @test pf1_kw[:only] == pf1_kw[1]
+
+    pf_kw = PairwiseFusion(+; a = Dense(2 => 3), b = Dense(3 => 4))
+    @test pf_kw[:a] == pf_kw[1]
+    @test pf_kw[:b] == pf_kw[2]
+    @test pf_kw[1:2] == pf_kw
+    @test pf_kw == fmap(identity, pf_kw)
+    x_single = randn32(2, 5)
+    x_tup = (randn32(2, 5), randn32(3, 5))
+    @test size.(pf_kw(x_tup)) == ((3, 5), (4, 5))
+    @test size.(pf_kw(x_tup...)) == ((3, 5), (4, 5))
+    @test (@inferred pf_kw(x_tup)) isa Tuple{Matrix{Float32}, Matrix{Float32}}
+    pf_kw_single = PairwiseFusion(+; a = Dense(2 => 2), b = Dense(2 => 4))
+    @test size.(pf_kw_single(x_single)) == ((2, 5), (4, 5))
+    @test (@inferred pf_kw_single(x_single)) isa Tuple{Matrix{Float32}, Matrix{Float32}}
+    @test_throws ArgumentError pf_kw()
+    @test_throws ArgumentError pf_kw((x_single,))
+    @test_throws ArgumentError pf_kw(x_single, x_single, x_single)
+    @test_throws ArgumentError PairwiseFusion(+; layers = identity)
+    @test_throws ArgumentError PairwiseFusion(+; connection = identity)
+  end
+
+  @testset "zero layers" begin
+    pf_pos = PairwiseFusion(+)
+    pf_kw = PairwiseFusion(+;)
+    pf_nt = PairwiseFusion(+, (;))
+    @test pf_pos isa PairwiseFusion{typeof(+), Tuple{}}
+    @test pf_kw === pf_pos
+    @test pf_nt isa PairwiseFusion{typeof(+), @NamedTuple{}}
+    @test PairwiseFusion(+, Dense(2 => 3))[1:0] === pf_pos
+    @test PairwiseFusion(+; a = Dense(2 => 3))[1:0] === pf_nt
+
+    for pf in (pf_pos, pf_kw, pf_nt, PairwiseFusion(unused_conn))
+      @test (@inferred pf()) === ()
+      @test (@inferred pf(())) === ()
+      @test (@inferred pf(1.0f0)) === ()
+      @test (@inferred pf(randn32(3, 2))) === ()
+      @test_throws ArgumentError pf((1.0f0,))
+      @test_throws ArgumentError pf((1.0f0, 2.0f0))
+      @test_throws ArgumentError pf(1.0f0, 2.0f0)
+      @test fmap(identity, pf) === pf
+      @test_nowarn repr(pf)
+      @test outputsize(pf, (3, 2)) === ()
+    end
+
+    y, pb = pullback(pf_pos, 1.0f0)
+    @test y === ()
+    @test pb(()) === (nothing,)
+  end
 end

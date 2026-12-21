@@ -204,8 +204,20 @@ end
           "Attention((3, 4, 5) => (6, 8) => 7; nheads=2, nkvheads=1, bias=true, dropout=0.1, qk_norm=LayerNorm, is_causal=true)"
   end
 
+  @testset "tuple of inputs" begin
+    @test attn((q, k)) == attn(q, k)
+    @test attn((q, k, v)) == attn(q, k, v)
+    d = Dense(dim => 3)
+    @test Chain(attn, d)(q, k) == d(attn(q, k))
+    @test Chain(attn, d)(q, k, v) == d(attn(q, k, v))
+    @test_throws MethodError attn((q,))
+  end
+
   @testset "outputsize" begin
     @test outputsize(attn, (dim, len, batch_size)) == (dim, len, batch_size)
+    @test outputsize(attn, (dim, len, batch_size), (dim, len + 1, batch_size)) == (dim, len, batch_size)
+    @test outputsize(attn, (dim, len, batch_size), (dim, len + 1, batch_size),
+                     (dim, len + 1, batch_size)) == (dim, len, batch_size)
     m = @autosize (4, 3, 5) Attention(_ => 8 => 6; nheads = 2)
     @test size(m.q_proj.weight) == (8, 4)
     @test size(m(q)) == (6, len, batch_size)

@@ -694,6 +694,7 @@ end
 (m::PairwiseFusion)(xs...) = m(xs)
 
 @generated function applypairwisefusion(layers::Tuple{Vararg{Any,N}}, connection, x::T) where {N, T}
+  N == 0 && return :(())
   y_symbols = [gensym() for _ in 1:(N + 1)]
   getinput(i) = T <: Tuple ? :(x[$i]) : :x
   calls = [:($(y_symbols[N + 1]) = $(getinput(1)))]
