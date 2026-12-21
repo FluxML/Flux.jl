@@ -190,8 +190,45 @@ yls = [0.1 0.9]'
 @testset "label_smoothing" begin
   @test label_smoothing(y, 0.2) == yls
   @test label_smoothing(y, 0.2; dims=0) == label_smoothing.(y, 0.2; dims=0)
+
+  # Smoothing along dims > 1 for higher-rank / row-major targets
+  y_cols = Float32[1 0; 0 1; 0 0]
+  y_rows = permutedims(y_cols)
+  @test label_smoothing(y_rows, 0.1f0; dims=2) ≈ permutedims(label_smoothing(y_cols, 0.1f0; dims=1))
+  @test label_smoothing(y_rows, 0.1f0; dims=2) isa Matrix{Float32}
+
+  y_3d = zeros(Float32, 2, 3, 4)
+  y_3d[:, :, 1] .= 1.0f0
+  y_3d_s = label_smoothing(y_3d, 0.2f0; dims=3)
+  @test size(y_3d_s) == (2, 3, 4)
+  @test all(==(0.85f0), y_3d_s[:, :, 1])
+  @test all(==(0.05f0), y_3d_s[:, :, 2:4])
+  @test sum(y_3d_s; dims=3) ≈ ones(Float32, 2, 3, 1)
+
+  y_4d = permutedims(reshape(Float32.(onehotbatch([1, 2, 3, 4, 1, 2], 1:4)), 4, 2, 3), (2, 3, 1))
+  y_4d = reshape(y_4d, 2, 3, 4, 1)
+  @test sum(label_smoothing(y_4d, 0.1f0; dims=3); dims=3) ≈ ones(Float32, 2, 3, 1, 1)
+  @test @inferred(label_smoothing(y_rows, 0.1f0; dims=2)) ≈ permutedims(label_smoothing(y_cols, 0.1f0; dims=1))
+  @test @inferred(label_smoothing(1.0f0, 0.2f0)) ≈ 0.9f0
+
+  # Consistency with crossentropy(..., dims=...)
+  ŷ_rows = softmax(randn(Float32, 2, 3); dims=2)
+  @test crossentropy(ŷ_rows, label_smoothing(y_rows, 0.1f0; dims=2); dims=2) ≈
+        crossentropy(permutedims(ŷ_rows), label_smoothing(y_cols, 0.1f0; dims=1); dims=1)
+
+  # Scalar and 0-dimensional targets
+  @test label_smoothing(1.0f0, 0.2f0) ≈ 0.9f0
+  @test label_smoothing(0.0f0, 0.2f0; dims=0) ≈ 0.1f0
+  @test label_smoothing(fill(1.0f0), 0.2f0; dims=0) ≈ 0.9f0
+
+  # Argument validation
   @test_throws ArgumentError label_smoothing([0., 0., 1., 0.], 1.2)
   @test_throws ArgumentError label_smoothing([0., 0., 1., 0.], 0.)
+  @test_throws ArgumentError label_smoothing([0., 0., 1., 0.], NaN)
+  @test_throws ArgumentError label_smoothing(y_cols, 0.1f0; dims=-1)
+  @test_throws ArgumentError label_smoothing(y_cols, 0.1f0; dims=3)
+  @test_throws ArgumentError label_smoothing(1.0f0, 0.2f0; dims=1)
+  @test_throws ArgumentError label_smoothing(fill(1.0f0), 0.2f0; dims=1)
 end
 
 y = [1 2 3]

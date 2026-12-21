@@ -112,7 +112,8 @@ function huber_loss(ŷ, y; agg = mean, delta::Real = 1)
     agg(_huber_metric.(abs_error, δ))
  end
 """
-    label_smoothing(y::Union{Number, AbstractArray}, α; dims::Int=1)
+    label_smoothing(y::AbstractArray, α; dims::Int=1)
+    label_smoothing(y::Number, α; dims::Int=0)
 
 Returns smoothed labels, meaning the confidence on label values are relaxed.
 
@@ -162,18 +163,18 @@ julia> Flux.crossentropy(y_dis, y) > Flux.crossentropy(y_dis, y_smoothed)
 true
 ```
 """
-function label_smoothing(y::Union{AbstractArray,Number}, α::Number; dims::Int = 1)
-    if !(0 < α < 1)
-        throw(ArgumentError("α must be between 0 and 1"))
-    end
+function label_smoothing(y::Union{AbstractArray,Number}, α::Number; dims::Int = y isa Number ? 0 : 1)
+    0 < α < 1 || throw(ArgumentError("α must be between 0 and 1"))
     if dims == 0
-        y_smoothed = y .* (1 - α) .+ α*1//2
-    elseif dims == 1
-        y_smoothed = y .* (1 - α) .+ α* 1 // size(y, 1)
+        n = 2
+    elseif y isa AbstractArray && 1 <= dims <= ndims(y)
+        n = size(y, dims)
+    elseif y isa Number || ndims(y) == 0
+        throw(ArgumentError("`dims` must be 0 for scalar or 0-dimensional `y`, got $dims"))
     else
-        throw(ArgumentError("`dims` should be either 0 or 1"))
+        throw(ArgumentError("`dims` must be 0 or in 1:$(ndims(y)), got $dims"))
     end
-    return y_smoothed
+    return y .* (1 - α) .+ α * 1 // n
 end
 
 """
