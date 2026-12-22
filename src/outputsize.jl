@@ -217,7 +217,8 @@ for input of the given `size`.
 
 The unknown sizes are usually the second-last dimension of that layer's input,
 which Flux regards as the channel dimension.
-(A few layers, `Dense` & [`LayerNorm`](@ref), instead always use the first dimension.)
+(A few layers, `Dense`, [`Scale`](@ref), [`LayerNorm`](@ref), [`Attention`](@ref),
+and the recurrent layers and cells such as [`LSTM`](@ref), instead always use the first dimension.)
 The underscore may appear as an argument of a layer, or inside a `=>`.
 It may be used in further calculations, such as `Dense(_ => _÷4)`.
 
@@ -321,7 +322,12 @@ autosizefor(::Type{<:Embedding}, x::AbstractArray) = throw(ArgumentError(
 autosizefor(::Type{<:EmbeddingBag}, x::AbstractArray) = throw(ArgumentError(
   "@autosize cannot infer the `_` in `EmbeddingBag(_ => out)`, as this is the vocabulary size, not a size of the input"))
 autosizefor(::Type{<:LayerNorm}, x::AbstractArray) = size(x, 1)
+autosizefor(::Type{<:Scale}, x::AbstractArray) = size(x, 1)
 autosizefor(::Type{<:Attention}, x::AbstractArray) = size(x, 1)
+# Recurrent layers take `(in, len)` or `(in, len, batch_size)`, so the 2nd-last dimension
+# may be the sequence length. The cells take `(in,)` or `(in, batch_size)`.
+autosizefor(::Type{<:Union{RNN, LSTM, GRU, GRUv3, RNNCell, LSTMCell, GRUCell, GRUv3Cell}}, x::AbstractArray) =
+  size(x, 1)
 
 _replaceunderscore(e, s) = e === :_ ? s : e
 _replaceunderscore(ex::Expr, s) = Expr(ex.head, map(a -> _replaceunderscore(a, s), ex.args)...)
