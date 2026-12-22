@@ -2,6 +2,7 @@ module NilNumber
 
 using NNlib
 import Random
+import SpecialFunctions
 
 """
     nil = Nil()
@@ -26,8 +27,19 @@ Base.float(::Type{Nil}) = Nil
 for f in [:copy, :zero, :one, :oneunit,
           :+, :-, :abs, :abs2, :inv,
           :exp, :expm1, :log, :log1p, :log2, :log10,
-          :sqrt, :tanh, :conj]
+          :sqrt, :cbrt, :exp2, :exp10, :conj,
+          :sin, :cos, :tan, :asin, :acos, :atan,
+          :sinh, :cosh, :tanh, :asinh, :acosh, :atanh,
+          :sinpi, :cospi, :sinc]
   @eval Base.$f(::Nil) = nil
+end
+
+# The fallbacks `f(x::Real) = f(float(x))` don't work, since `float(nil)` is still `nil`, see #2588
+for f in [:erf, :erfc, :erfcx, :erfi, :erfinv, :erfcinv, :logerfc, :logerfcx, :dawson,
+          :gamma, :loggamma, :digamma, :trigamma, :invdigamma,
+          :sinint, :cosint, :expint, :expintx, :expinti,
+          :besselj0, :besselj1, :bessely0, :bessely1, :jinc]
+  @eval SpecialFunctions.$f(::Nil) = nil
 end
 
 for f in [:+, :-, :*, :/, :^, :mod, :div, :rem]
