@@ -181,13 +181,15 @@ attention/compilation combination in the table. Set `TORCHINDUCTOR_CACHE_DIR` an
   but for the LayerNorm ones, with LayerNorm and the loss computed in `Float32`. The 30M-parameter
   `tinystories` run trains to a validation loss close to the Flux version's (1.501 after 7000
   steps, against 1.488 after 7232), see [`lux-reactant-nitro/`](lux-reactant-nitro/#results).
-- **Flux + Reactant against Lux + ReactantNitro.** Flux's step takes 0.12 s longer than Lux's,
-  and `AccumGrad` accounts for 0.11 s of it: under tracing, it cannot skip the rules after it, so
-  Flux's step runs the whole optimizer on every micro-batch and selects the old state back on the
-  31 that only accumulate, 4.9 ms each, where Nitro runs a separate optimizer program once per
-  step. Before NNlib 0.9.60, Flux's compiled forward and backward passes, accumulating the
-  gradient, already took 82.6 ms per micro-batch, a 32nd of Lux's step, and on synthetic batches
-  a step that only accumulates on those micro-batches ran at 196k tokens/s. Since
+- **Flux + Reactant against Lux + ReactantNitro.** Flux's step took 0.12 s longer than Lux's in
+  these runs. With Optimisers 0.4.11, `AccumGrad` accounted for 0.11 s of that gap. Under tracing,
+  Flux ran the whole optimizer on every micro-batch and selected the old state back on the 31
+  that only accumulate, 4.9 ms each. Nitro runs a separate optimizer program once per step.
+  [Optimisers 0.4.14](https://github.com/FluxML/Optimisers.jl/pull/249) skips the optimizer update
+  on accumulation-only micro-batches under Reactant. Before NNlib 0.9.60, Flux's compiled
+  forward and backward passes with gradient accumulation took 82.6 ms per micro-batch, a 32nd
+  of Lux's step. On synthetic batches, running only gradient accumulation on those
+  micro-batches yielded 196k tokens/s. Since
   [#2825](https://github.com/FluxML/Flux.jl/pull/2825), `trainstep!` returns the loss on the
   device, and the training loop reads the 32 losses once every micro-batch of the step is queued,
   so that loading a batch overlaps the micro-batches before it, as Nitro does. With NNlib 0.9.59,

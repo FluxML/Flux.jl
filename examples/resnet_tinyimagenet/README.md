@@ -20,10 +20,10 @@ together.
 
 The Flux environments use the Flux checkout containing this example, and NNlib 0.9.60 with
 Reactant and 0.9.59 with CUDA.jl; the Lux one uses registered releases only (Lux 1.31,
-ReactantNitro 0.2, Reactant 0.2.308). The CUDA version takes CUDA.jl and cuDNN.jl from CUDA.jl's
-GitHub `main` branch, as autotuning convolutions is not in a cuDNN.jl release yet; both versions
-require MLDataDevices 1.18, whose device iterator frees the previous batch on Reactant as well as
-on CUDA.
+ReactantNitro 0.2, Reactant 0.2.308). The CUDA version requires CUDA.jl and cuDNN.jl 6.6, the
+[first release with convolution autotuning](https://github.com/JuliaGPU/CUDA.jl/releases/tag/v6.6.0).
+Both Flux versions require MLDataDevices 1.18, whose device iterator frees the previous batch on
+Reactant as well as on CUDA.
 
 ## What it does
 
