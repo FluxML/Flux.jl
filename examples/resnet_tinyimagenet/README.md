@@ -18,9 +18,12 @@ The two Flux versions share the model and the training loop in [`training.jl`](t
 its own `train.jl`. Each folder has its own environment: CUDA.jl and Reactant are not installed
 together.
 
-The Flux environments use the Flux checkout containing this example and NNlib's GitHub `master`
-branch; the Lux one uses registered releases only (Lux 1.31, ReactantNitro 0.2, Reactant 0.2.301). The CUDA version requires CUDA.jl and cuDNN.jl 6.5; both versions require MLDataDevices
-1.18, whose device iterator frees the previous batch on Reactant as well as on CUDA.
+The Flux environments use the Flux checkout containing this example, and NNlib 0.9.60 with
+Reactant and 0.9.59 with CUDA.jl; the Lux one uses registered releases only (Lux 1.31 and
+ReactantNitro 0.2). The CUDA version requires CUDA.jl and cuDNN.jl 6.6, the
+[first release with convolution autotuning](https://github.com/JuliaGPU/CUDA.jl/releases/tag/v6.6.0).
+Both Flux versions require MLDataDevices 1.18, whose device iterator frees the previous batch on
+Reactant as well as on CUDA.
 
 ## What it does
 
@@ -37,7 +40,8 @@ branch; the Lux one uses registered releases only (Lux 1.31, ReactantNitro 0.2, 
 - **Training** — `AdamW` with a cosine-annealed learning rate, cross-entropy on the integer class
   labels, and an epoch loop over `Flux.trainstep!`, which also returns the number of correct
   predictions computed in the forward pass and manages training garbage collection. The CUDA
-  version also runs an incremental collection after each evaluation batch. Each epoch logs the
+  version autotunes its cuDNN convolutions, and also runs an incremental collection after each
+  evaluation batch. Each epoch logs the
   training loss, accuracy, time and throughput, and the validation loss and top-1 accuracy.
 
 ## Running
@@ -63,8 +67,8 @@ The four scripts take the same options: `--epochs`, `--batchsize`, `--lr`, `--we
 print the same log lines:
 
 ```
-[train] epoch=2 lr=7.50e-04 loss=3.4377 acc=0.2192 time=35.2s img/s=2840
-[eval] epoch=2 val_loss=3.2136 val_acc=0.2544
+[train] epoch=2 lr=7.50e-04 loss=3.4130 acc=0.2235 time=29.2s img/s=3423
+[eval] epoch=2 val_loss=3.2481 val_acc=0.2544
 ```
 
 The first run downloads the dataset (150 MB) into the HuggingFace cache, and the first run of each
@@ -76,81 +80,78 @@ Reactant also caps Python at 3.12.0, whose `multiprocess` prints an ignored `Att
 
 ## Performance
 
-Measured on 28 October 2026 on an **RTX 5090 (32 GB)**, driver 595.84, batch size 128,
-4 data-loading workers, 3-epoch runs (`--epochs 3`). Julia 1.13.2 (4 threads for timings,
-32 for memory profiles),
-Flux 0.16.15, NNlib master
-([`b184469`](https://github.com/FluxML/NNlib.jl/commit/b18446979d1b7b8dc03288f64f441b1c3b55d9b2)),
-MLDataDevices 1.18.0, Zygote 0.7.15, CUDA.jl and cuDNN.jl 6.5.0 with cuDNN 9.27,
-Reactant 0.2.301; PyTorch 2.14.1 (cu130) with cuDNN 9.24. The Lux version ran on Julia 1.13.2
-with `--threads=1,0`, Lux 1.31.5, ReactantNitro 0.2.1, Optimisers 0.4.11 and Reactant 0.2.301.
+Measured on 23 December 2026 on an **RTX 5090 (32 GB)**, driver 595.99, batch size 128,
+4 data-loading workers, 3-epoch runs (`--epochs 3`). Julia 1.13.5 (4 threads), NNlib 0.9.62,
+Optimisers 0.4.14 and MLDataDevices 1.18.2. Both Flux versions used Flux master
+([`9e70594`](https://github.com/FluxML/Flux.jl/commit/9e70594e65606cd56023a966f6c2be650c718432));
+Flux + CUDA.jl used Zygote 0.7.23, and CUDA.jl and cuDNN.jl 6.6.0 with cuDNN 9.29, and Flux +
+Reactant used Reactant 0.2.322. PyTorch 2.16.0 (cu132) with cuDNN 9.28. The Lux version ran with
+`--threads=1,0`, Lux 1.33.0, ReactantNitro 0.2.6 and Reactant 0.2.322.
 
-| | s/epoch | images/s | first epoch |
-| --- | --- | --- | --- |
-| [Flux + CUDA.jl](flux-cuda/) | 35.3 | 2830 | 67.3 s |
-| [Flux + Reactant](flux-reactant/) | 30.6 | 3270 | 101.5 s |
-| [Lux + ReactantNitro](lux-reactant-nitro/) | 28.5 | 3510 | 58.1 s |
-| [PyTorch](pytorch/) | 28.9 | 3450 | 29.4 s |
-| [PyTorch](pytorch/), `--compile` | 25.3 | 3950 | 42.6 s |
+| | images/s | vs PyTorch `--compile` | first epoch | peak GPU memory in use / reserved |
+| --- | --- | --- | --- | --- |
+| [Flux + CUDA.jl](flux-cuda/) | 3420 | 0.86× | 62.4 s | 8.4 / 9.3 GiB |
+| [Flux + Reactant](flux-reactant/) | 3980 | 1.01× | 85.1 s | 2.7 / 4.8 GiB\* |
+| [Lux + ReactantNitro](lux-reactant-nitro/) | 3940 | 1.00× | 56.6 s | 3.0 / 5.0 GiB\* |
+| [PyTorch](pytorch/) | 3450 | 0.87× | 29.4 s | 2.5 / 3.0 GiB |
+| [PyTorch](pytorch/), `--compile` | 3950 | 1.00× | 40.7 s | 2.5 / 3.0 GiB |
 
-*s/epoch* averages epochs 2 and 3 (99,968 images per epoch, without evaluation), and *first epoch*
-includes compilation of the training step. The `torch.compile` run starts with empty Inductor and
-Triton caches.
+*images/s* is the training throughput of epochs 2 and 3 (99,968 images per epoch, without
+evaluation), and *first epoch* the time of the first training epoch, including compilation of the
+training step. The Reactant rows average two runs, and their memory peaks are those of the second.
+The `torch.compile` run starts with empty Inductor and Triton caches.
 
-Memory was measured over the following run lengths, including the initial evaluation, training
-and final evaluation. The one-epoch Flux profiles were separate runs from the timing runs above.
+The memory peaks cover the whole run, including the initial evaluation, training and final
+evaluation. They are the most memory allocated at once (*in use*) and held by the allocator
+(*reserved*): CUDA's pool high-water marks, XLA's peak bytes in use and peak pool bytes, and
+PyTorch's `max_memory_allocated` and `max_memory_reserved`. `nvidia-smi` also includes the CUDA
+context.
 
-| | epochs measured | peak GPU memory in use | peak GPU memory reserved |
-| --- | --- | --- | --- |
-| [Flux + CUDA.jl](flux-cuda/) | 1 | 8.4 GiB | 8.7 GiB |
-| [Flux + Reactant](flux-reactant/) | 1 | 2.6 GiB | 5.2 GiB\* |
-| [Flux + Reactant](flux-reactant/) | 3 | 4.4 GiB | not recorded |
-| [Lux + ReactantNitro](lux-reactant-nitro/) | 1 | 2.9 GiB | 5.5 GiB\* |
-| [PyTorch](pytorch/) | 3 | 4.0 GiB | 4.1 GiB |
-| [PyTorch](pytorch/), `--compile` | 3 | 3.9 GiB | 4.1 GiB |
-
-These are the most memory allocated at once (*in use*) and held by the allocator (*reserved*):
-CUDA's pool high-water marks,
-XLA's peak bytes in use and peak pool bytes, and PyTorch's `max_memory_allocated` and
-`max_memory_reserved`. `nvidia-smi` also includes the CUDA context.
-
-\* Reactant is measured with `XLA_REACTANT_GPU_PREALLOCATE=false`, allocating on demand.
-By default, XLA reserves 75% of GPU memory; `XLA_REACTANT_GPU_MEM_FRACTION` changes the fraction.
-See Reactant's
+\* The Reactant runs, timings included, set `XLA_REACTANT_GPU_PREALLOCATE=false`, allocating on
+demand. By default, XLA reserves 75% of GPU memory; `XLA_REACTANT_GPU_MEM_FRACTION` changes
+the fraction. See Reactant's
 [GPU configuration](https://enzymead.github.io/Reactant.jl/dev/api/config#GPU-Configuration).
 
 - **All five use Float32 models**, with TF32 tensor cores enabled for cuDNN convolutions.
 - **Reactant** compiles the forward pass, the backward pass and the optimizer update into one XLA
-  program. It trains 1.15× faster than CUDA.jl and 6% slower than eager PyTorch in these runs.
-  MLDataDevices 1.18 frees the previous batch on Reactant. The one-epoch profile peaks at
-  2.6 GiB in use, compared with 5.6 GiB in the previous measurement with MLDataDevices 1.17.10.
-  The three-epoch run peaks at 4.4 GiB; the difference between these runs has not been investigated,
-  so the one-epoch result does not establish stable memory use across epochs.
-  Compilation adds about 71 s to the first training epoch; evaluation also compiles
-  separate functions for full and partial batches.
+  program. It trains 1.16× faster than CUDA.jl, 1.15× faster than eager PyTorch, and as fast as
+  compiled PyTorch. Under Reactant, NNlib computes BatchNorm's batch statistics in one pass,
+  and drops a zero gradient term through the mean from the backward pass, as Lux does
+  ([NNlib.jl#920](https://github.com/FluxML/NNlib.jl/pull/920)). MLDataDevices 1.18 frees the
+  previous batch on Reactant, and the run peaks at 2.7 GiB in use. Compilation adds about 60 s to
+  the first training epoch; evaluation also compiles separate functions for full and partial
+  batches.
 - **Lux + ReactantNitro** compiles the same pieces with Reactant, through Nitro, which also
   compiles the evaluation, padding the last, smaller validation batch to the shape of the others
-  and slicing the outputs back, and moves each batch to the device and frees it. It trains 7%
-  faster than Flux + Reactant and 1% faster than eager PyTorch; why it is faster than Flux has not
-  been investigated. Compilation adds about 30 s to the first training epoch, and the one-epoch
-  profile peaks at 2.9 GiB in use. The model, data and optimizer are the same, with these
+  and slicing the outputs back, and moves each batch to the device and frees it. It trains as fast
+  as Flux + Reactant and compiled PyTorch. Compilation adds about 31 s to the first training epoch,
+  and the run peaks at 3.0 GiB in use. The model, data and optimizer are the same, with these
   differences: Nitro's weight decay is decoupled but does not decay biases and normalization
   parameters (irrelevant at the default `--weight-decay 0`), `--clip-norm` clips the global
   gradient norm to 10 instead of each parameter array separately, and the script runs with
   `--threads=1,0`, since PythonCall, which reads the dataset, segfaults on the threads that Nitro
   uses for its data tasks otherwise.
 - **CUDA.jl** runs every operation of the forward and backward passes eagerly, with cuDNN
-  convolutions and batch normalization. Flux 0.16.15 manages garbage collection inside
+  convolutions and batch normalization. With `cuDNN.autotune!(true)`, the first call of each
+  convolution shape times the plans that cuDNN supports and keeps the fastest, as
+  `torch.backends.cudnn.benchmark` does, instead of the first plan proposed by cuDNN's
+  heuristics. This makes training 1.12× faster (3060 images/s without it, in the same
+  environment), and raises the peak memory reserved from 8.6 to 9.3 GiB, while the peak in use
+  stays at 8.4 GiB: CUDA.jl's memory pool keeps the workspaces that autotuning allocates (up to
+  1.6 GiB, for the largest candidate of a shape), and the fastest plans need larger workspaces.
+  Flux 0.16.15 manages garbage collection inside
   `trainstep!`, including a full collection after a step that compiles; the script only adds
-  incremental collections during evaluation. The first training epoch takes about 32 s longer
-  than a steady one, including Julia compilation and cuDNN's algorithm search.
+  incremental collections during evaluation. The first training epoch takes about 33 s longer
+  than a steady one, including Julia compilation and autotuning.
 - **PyTorch** reaches its steady speed in the first epoch; `torch.backends.cudnn.benchmark` times
   the convolution algorithms on the first batches. `--compile` (`torch.compile`) fuses the
   elementwise operations around the convolutions (batch normalization, ReLU, residual additions),
-  which makes it 1.14× faster than eager PyTorch, for ~17 s of compilation.
+  which makes it 1.15× faster than eager PyTorch, for ~15 s of compilation.
 
-After 3 epochs, validation accuracy is 34.3% with CUDA.jl, 34.6% with Reactant, 34.8% with Lux and
-ReactantNitro, 30.4% with eager PyTorch and 31.4% with compiled PyTorch (single runs). The defaults
-initialize weights differently: `glorot_uniform` in Flux and Lux, and in PyTorch a `kaiming_uniform` that makes the weights of most 3×3
-convolutions ~1.7× smaller. See the [PyTorch port's notes](pytorch/README.md#notes-on-faithfulness)
-for the other differences between the data pipelines.
+After 3 epochs, validation accuracy is 34.6% with CUDA.jl, 33.3% and 34.2% with Reactant (two
+runs), 35.4% and 33.8% with Lux and ReactantNitro, 31.9% with eager PyTorch and 31.1% with
+compiled PyTorch. The defaults initialize weights differently:
+`glorot_uniform` in Flux and Lux, and in PyTorch a `kaiming_uniform` that makes the weights of most
+3×3 convolutions ~1.7× smaller. See the [PyTorch port's
+notes](pytorch/README.md#notes-on-faithfulness) for the other differences between the data
+pipelines.
