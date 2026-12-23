@@ -4,24 +4,50 @@
 
 Return `x * log(x)` for `x ≥ 0`, handling `x == 0` by taking the limit from above, to get zero.
 """
-function xlogx(x)
-  result = x * log(x)
+xlogx(x) = xlogy(x, x)
+
+"""
+    xlogy(x, y[, ϵ])
+
+Return `x * log(y + ϵ)`, and zero when `x == 0`. The default `ϵ` is zero.
+"""
+xlogy(x, y) = _mul_log(x, log(y))
+xlogy(x, y, ϵ) = xlogy(x, y + ϵ)
+
+function _mul_log(x, logy)
+  result = x * logy
   ifelse(iszero(x), zero(result), result)
 end
 
-"""
-    xlogy(x, y)
+# Cache the log on the CPU. On the GPU it is cheaper to fuse it into each
+# broadcast than to write and reread a temporary array.
+_log_for_pullback(x, arg = x) = x isa AnyGPUArray ? broadcasted(log, arg) : log.(arg)
 
-Return `x * log(y)` for `y > 0`, and zero when `x == 0`.
-"""
-function xlogy(x, y)
-  result = x * log(y)
-  ifelse(iszero(x), zero(result), result)
+@adjoint function broadcasted(::typeof(xlogx), x::StridedArray{<:Real})
+  logx = _log_for_pullback(x)
+  function xlogx_back(Δ)
+    dx = Zygote.lazy_cotangent(x, Δ, () -> Zygote.unbroadcast(x, Δ .* (logx .+ true)))
+    return nothing, dx
+  end
+  return _mul_log.(x, logx), xlogx_back
 end
 
 @adjoint function broadcasted(::typeof(xlogy), x::Zygote.Numeric, y::Zygote.Numeric)
   res = xlogy.(x, y)
   res, Δ -> (nothing, Zygote.unbroadcast(x, xlogy.(Δ, y)), Zygote.unbroadcast(y, Δ .* x ./ y))
+end
+
+# Keep the shift inside the broadcast. The target x and the scalar ϵ are
+# usually constants, so defer their gradients, including the reduction for ϵ.
+@adjoint function broadcasted(::typeof(xlogy), x::Zygote.Numeric, y::Zygote.Numeric, ϵ::Real)
+  logy = _log_for_pullback(y, broadcasted(+, y, ϵ))
+  function xlogy_back(Δ)
+    dx = Zygote.lazy_cotangent(x, Δ, () -> Zygote.unbroadcast(x, _mul_log.(Δ, logy)))
+    dy = Δ .* x ./ (y .+ ϵ)
+    dϵ = Zygote.lazy_cotangent(ϵ, () -> sum(dy))
+    return nothing, dx, Zygote.unbroadcast(y, dy), dϵ
+  end
+  return _mul_log.(x, logy), xlogy_back
 end
 
 ChainRulesCore.@scalar_rule xlogy(x, y) (log(y), x/y)  # should help Diffractor's broadcasting

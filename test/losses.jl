@@ -21,6 +21,14 @@
   @test Zygote.gradient(x -> sum(map(xlogx, x)), x)[1] ≈ log.(x) .+ 1
   @test Zygote.gradient(x -> sum(xlogx.(x)), x)[1] ≈ log.(x) .+ 1
   @test Zygote.gradient(xlogy, 2.0, 3.0) == (log(3.0), 2.0 / 3.0)
+
+  # A zero target still has a nonzero derivative. The shift is shared by all entries.
+  t, p, ϵ = [0.0, 0.3, 1.0], [0.0, 0.4, 0.8], 0.1
+  w = [1.0, -2.0, 0.0]
+  dt, dp, dϵ = gradient((t, p, ϵ) -> sum(w .* xlogy.(t, p, ϵ)), t, p, ϵ)
+  @test dt ≈ w .* log.(p .+ ϵ)
+  @test dp ≈ w .* t ./ (p .+ ϵ)
+  @test dϵ ≈ sum(dp)
 end
 
 # The conventions in docs/src/reference/models/losses.md
@@ -328,6 +336,13 @@ y = [1 2 3]
   @test gradient(p -> Flux.kldivergence(p, hot), p_hot)[1] ≈
         gradient(p -> Flux.kldivergence(p, Float32.(hot)), p_hot)[1]
 
+  # A zero target contributes zero to the loss even though its derivative is singular.
+  q_hot = Float32.(hot)
+  l, (dp, dq) = withgradient(kldivergence, p_hot, q_hot)
+  @test l ≈ kldivergence(p_hot, q_hot)
+  @test dp ≈ -q_hot ./ (p_hot .+ eps(Float32)) ./ 2
+  @test dq[2, 1] == -Inf
+
   @testset "OneHotArray target is the cross-entropy" begin
     # the entropy of a one-hot target is zero, so this takes the label path of crossentropy
     for T in (Float32, Float64), sz in ((4, 6), (4, 2, 3))
@@ -408,6 +423,7 @@ end
   labels = [0, 1, 0, 1, 1, 1]
   @test Flux.tversky_loss([1, 1, 1, 1, 1, 1], labels) ≈ 1 - (4 + 1) / (4 + 0.3 * 2 + 1)
   @test Flux.tversky_loss([0, 1, 0, 1, 0, 0], labels) ≈ 1 - (2 + 1) / (2 + 0.7 * 2 + 1)
+  @test iszero(Flux.tversky_loss(ones(Float32, 3), trues(3); beta=0.1))
   # the old Greek keyword `β` is not accepted, rather than silently ignored
   @test_throws MethodError Flux.tversky_loss(ŷ, y; β=0.8)
 end

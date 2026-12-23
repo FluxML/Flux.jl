@@ -253,7 +253,7 @@ function crossentropy(ŷ::AbstractArray, y::AbstractArray; dims = 1, agg = mean
   _islabels(ŷ, y, dims) && return agg(.-log.(_upcast(_gather_labels(ŷ, y, dims)) .+ ϵ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   _check_sizes(ŷ, y)
-  agg(.-sum(xlogy.(y, ŷ .+ ϵ); dims = dims))
+  agg(.-sum(xlogy.(y, ŷ, ϵ); dims = dims))
 end
 
 """
@@ -383,7 +383,7 @@ function binarycrossentropy(ŷ, y; agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   ϵ = ofeltype(ŷ, eps)
   _check_sizes(ŷ, y)
-  agg(@.(-xlogy(y, ŷ + ϵ) - xlogy(1 - y, 1 - ŷ + ϵ)))
+  agg(@.(-xlogy(y, ŷ, ϵ) - xlogy(1 - y, 1 - ŷ, ϵ)))
 end
 
 """
@@ -499,7 +499,7 @@ function poisson_loss(ŷ, y; agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   ϵ = ofeltype(ŷ, eps)
   _check_sizes(ŷ, y)
-  agg(ŷ .- xlogy.(y, ŷ .+ ϵ))
+  agg(ŷ .- xlogy.(y, ŷ, ϵ))
 end
 
 """
@@ -641,9 +641,9 @@ function tversky_loss(ŷ::AbstractArray, y::AbstractArray; dims = 1:ndims(ŷ),
   β = ofeltype(ŷ, beta)
   _check_sizes(ŷ, y)
   tp = sum(y .* ŷ; dims)
-  fp = sum((1 .- y) .* ŷ; dims)
-  fn = sum(y .* (1 .- ŷ); dims)
-  agg(1 .- (tp .+ 1) ./ (tp .+ (1 - β) .* fp .+ β .* fn .+ 1))
+  # TP + (1 - β) FP + β FN = (1 - β) (TP + FP) + β (TP + FN)
+  denom = sum((1 - β) .* ŷ .+ β .* y; dims)
+  agg(1 .- (tp .+ 1) ./ (denom .+ 1))
 end
 
 """
