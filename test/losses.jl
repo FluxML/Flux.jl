@@ -76,6 +76,14 @@ end
   @testset "$loss, trailing dimension of length 1" for loss in (mse, crossentropy, dice_coeff_loss)
     @test loss(ŷ, reshape(y, 3, 4, 1)) ≈ loss(ŷ, y)
   end
+
+  # so for a single prediction, a vector of integers can be a dense target, not class labels
+  @testset "$loss, vector target for a C × 1 prediction" for loss in CLASS_LOSSES
+    ŷ1 = ŷ[:, 1:1]
+    for y1 in ([0, 1, 0], [false, true, false], onehot(2, 1:3))
+      @test loss(ŷ1, y1) ≈ loss(ŷ1, Float32[0, 1, 0])
+    end
+  end
 end
 
 # First, regression-style y's
@@ -304,7 +312,9 @@ y = [1 2 3]
 @testset "kldivergence" begin
   @test Flux.kldivergence([0.1,0.0,0.9], [0.1,0.0,0.9]) ≈ Flux.kldivergence([0.1,0.9], [0.1,0.9])
   @test Flux.kldivergence(ŷ, y) ≈ -1.7661057888493457
-  @test isapprox(Flux.kldivergence(y, y), 0; atol=eps(Float64))
+  @test iszero(Flux.kldivergence(y, y))
+  q = softmax(randn(Float32, 1000, 2))  # small entries, next to which `eps` is not negligible
+  @test iszero(Flux.kldivergence(q, q))
 
   # Apply nonlinear aggregation once to the per-class KL terms, not separately
   # to entropy and cross-entropy.
@@ -336,15 +346,16 @@ y = [1 2 3]
   @test gradient(p -> Flux.kldivergence(p, hot), p_hot)[1] ≈
         gradient(p -> Flux.kldivergence(p, Float32.(hot)), p_hot)[1]
 
-  # A zero target contributes zero to the loss even though its derivative is singular.
+  # A zero target contributes zero to the loss, and has a finite gradient.
   q_hot = Float32.(hot)
   l, (dp, dq) = withgradient(kldivergence, p_hot, q_hot)
   @test l ≈ kldivergence(p_hot, q_hot)
   @test dp ≈ -q_hot ./ (p_hot .+ eps(Float32)) ./ 2
-  @test dq[2, 1] == -Inf
+  ϵ = eps(Float32)
+  @test dq ≈ (log.((q_hot .+ ϵ) ./ (p_hot .+ ϵ)) .+ q_hot ./ (q_hot .+ ϵ)) ./ 2
 
   @testset "OneHotArray target is the cross-entropy" begin
-    # the entropy of a one-hot target is zero, so this takes the label path of crossentropy
+    # the entropy of a one-hot target is zero up to `eps`, so this takes the label path of crossentropy
     for T in (Float32, Float64), sz in ((4, 6), (4, 2, 3))
       ŷ = softmax(randn(T, sz...); dims = 1)
       hot = onehotbatch(rand(1:4, sz[2:end]...), 1:4)

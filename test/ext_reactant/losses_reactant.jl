@@ -62,6 +62,11 @@ end
         @test test_loss_gradients((ŷ, y) -> lossfn(ŷ, y; agg = sum), model, x, rand(1:3, 6))
         @test test_loss_gradients((ŷ, y) -> lossfn(permutedims(ŷ), y; dims = 2), model, x, rand(1:3, 6))
     end
+    @testset "$lossfn, integer vector as a dense target" for lossfn in (L.logitcrossentropy, L.crossentropy)
+        ŷ, y = softmax(r(3, 1)), [0, 1, 0]
+        ŷ_re, y_re = (ŷ, y) |> MLDataDevices.reactant_device(force = true)
+        @test Reactant.@jit(lossfn(ŷ_re, y_re)) ≈ lossfn(ŷ, y)
+    end
     @testset "onehot labels are gathered, not materialized" begin
         ŷ_re, yhot_re = (r(3, 6), yhot) |> MLDataDevices.reactant_device(force = true)
         @test !occursin("scatter", repr(Reactant.@code_hlo L.logitcrossentropy(ŷ_re, yhot_re)))

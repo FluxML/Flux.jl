@@ -19,33 +19,24 @@ function _mul_log(x, logy)
   ifelse(iszero(x), zero(result), result)
 end
 
-# Cache the log on the CPU. On the GPU it is cheaper to fuse it into each
-# broadcast than to write and reread a temporary array.
-_log_for_pullback(x, arg = x) = x isa AnyGPUArray ? broadcasted(log, arg) : log.(arg)
-
-@adjoint function broadcasted(::typeof(xlogx), x::StridedArray{<:Real})
-  logx = _log_for_pullback(x)
-  function xlogx_back(Δ)
-    dx = Zygote.lazy_cotangent(x, Δ, () -> Zygote.unbroadcast(x, Δ .* (logx .+ true)))
-    return nothing, dx
-  end
-  return _mul_log.(x, logx), xlogx_back
-end
-
 @adjoint function broadcasted(::typeof(xlogy), x::Zygote.Numeric, y::Zygote.Numeric)
   res = xlogy.(x, y)
   res, Δ -> (nothing, Zygote.unbroadcast(x, xlogy.(Δ, y)), Zygote.unbroadcast(y, Δ .* x ./ y))
 end
 
-# Keep the shift inside the broadcast. The target x and the scalar ϵ are
-# usually constants, so defer their gradients, including the reduction for ϵ.
+# Keep the shift inside the broadcast. Targets and the scalar ϵ are usually
+# constants, so defer the gradients, including the reduction for ϵ.
 @adjoint function broadcasted(::typeof(xlogy), x::Zygote.Numeric, y::Zygote.Numeric, ϵ::Real)
-  logy = _log_for_pullback(y, broadcasted(+, y, ϵ))
+  yϵ = broadcasted(+, y, ϵ)
+  # Cache the log on the CPU. On the GPU it is cheaper to fuse it into each
+  # broadcast than to write and reread a temporary array.
+  logy = y isa AnyGPUArray ? broadcasted(log, yϵ) : log.(yϵ)
   function xlogy_back(Δ)
+    dyϵ() = Δ .* x ./ yϵ
     dx = Zygote.lazy_cotangent(x, Δ, () -> Zygote.unbroadcast(x, _mul_log.(Δ, logy)))
-    dy = Δ .* x ./ (y .+ ϵ)
-    dϵ = Zygote.lazy_cotangent(ϵ, () -> sum(dy))
-    return nothing, dx, Zygote.unbroadcast(y, dy), dϵ
+    dy = Zygote.lazy_cotangent(y, Δ, () -> Zygote.unbroadcast(y, dyϵ()))
+    dϵ = Zygote.lazy_cotangent(ϵ, () -> sum(dyϵ()))
+    return nothing, dx, dy, dϵ
   end
   return _mul_log.(x, logy), xlogy_back
 end
@@ -76,12 +67,13 @@ _downcast(::Type, Δ) = Δ
 _upcasttype(::Type{T}) where {T} = T
 _upcasttype(::Type{<:LowPrecision}) = Float32
 
+# Up to trailing dimensions of length 1.
+_same_size(a::Dims, b::Dims) = all(d -> get(a, d, 1) == get(b, d, 1), 1:max(length(a), length(b)))
+
 function _check_sizes(ŷ::AbstractArray, y::AbstractArray)
-  for d in 1:max(ndims(ŷ), ndims(y)) 
-   size(ŷ,d) == size(y,d) || throw(DimensionMismatch(
-      "loss function expects size(ŷ) = $(size(ŷ)) to match size(y) = $(size(y))"
-    ))
-  end
+  _same_size(size(ŷ), size(y)) || throw(DimensionMismatch(
+    "loss function expects size(ŷ) = $(size(ŷ)) to match size(y) = $(size(y))"))
+  return nothing
 end
 _check_sizes(ŷ, y) = nothing  # a number broadcasts in the pointwise losses, e.g. a constant target y = 1
 
@@ -90,9 +82,12 @@ ChainRulesCore.@non_differentiable _check_sizes(ŷ::Any, y::Any)
 # Whether `y` holds class labels for `ŷ` along `dims` rather than having the size of `ŷ`: an
 # integer array with dimension `dims` dropped, or a one-hot array along `dims == 1`.
 _islabels(ŷ, y, dims) = false
-_islabels(ŷ::AbstractArray, y::AbstractArray{<:Integer}, dims::Integer) = ndims(y) == ndims(ŷ) - 1
-_islabels(ŷ::AbstractArray, y::OneHotArray{<:Any, <:Any, <:Any, <:AbstractArray}, dims::Integer) =
-  dims == 1 && size(y) == size(ŷ)
+_islabels(ŷ::AbstractArray, y::AbstractArray{<:Integer}, dims::Integer) = _has_label_size(ŷ, y)
+_islabels(ŷ::AbstractArray, y::OneHotArray, dims::Integer) =
+  dims == 1 && ndims(y) > 1 && size(y) == size(ŷ)
+
+# A vector `y` of length `C` is a dense target for a `C × 1` matrix `ŷ`.
+_has_label_size(ŷ, y) = ndims(y) == ndims(ŷ) - 1 && !_same_size(size(ŷ), size(y))
 
 # The entries `ŷ[.., y, ..]` picked along `dims` by the class labels `y`, with the size of `y`, or
 # for a one-hot `y` the size of `ŷ` with `dims` reduced to 1, as when `y` is a dense array.
@@ -102,7 +97,11 @@ _gather_labels(ŷ::AbstractArray, y::AbstractArray, dims::Integer) =
 # `x[idx]` for linear indices `idx`. Unlike that of `getindex`, the gradient of `NNlib.gather` stays
 # on the GPU. `_label_indices` checked the labels, so `gather` skips its own check, which on a GPU
 # waits for the result. Overloaded for traced arrays in FluxReactantExt.
-_gather(x::AbstractArray, idx::AbstractArray) = NNlib.gather(vec(x), idx; checkbounds = false)
+_gather(x::AbstractArray, idx::AbstractArray) = NNlib.gather(vec(_unwrap(x)), idx; checkbounds = false)
+
+# Copy a wrapped GPU array, e.g. an adjoint: `gather` would index its `vec` one element at a time.
+_unwrap(x) = x
+_unwrap(x::WrappedGPUArray) = copy(x)
 
 # Linear indices into `ŷ`, viewed as a `prod(size(ŷ)[1:dims-1]) × size(ŷ, dims) × :` array,
 # with the size of the entries that `_gather_labels` picks.

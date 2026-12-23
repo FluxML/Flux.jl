@@ -428,7 +428,7 @@ Return the
 [Kullback-Leibler divergence](https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence)
 between the given probability distributions, calculated as
 
-    agg(sum(y .* log.(y) .- y .* log.(ŷ .+ ϵ); dims))
+    agg(sum(y .* log.((y .+ ϵ) ./ (ŷ .+ ϵ)); dims))
 
 where the terms with `y == 0` are zero.
 `dims` specifies the dimension (or the dimensions) containing the probabilities.
@@ -454,7 +454,7 @@ true
 julia> Flux.kldivergence(p2, p1; agg = sum) ≈ 2log(2)
 true
 
-julia> Flux.kldivergence(p2, p2; eps = 0)  # about -2e-16 with the regulator
+julia> Flux.kldivergence(p2, p2)
 0.0
 
 julia> Flux.kldivergence(p1, p2; eps = 0)  # about 17.3 with the regulator
@@ -464,17 +464,14 @@ Inf
 function kldivergence(ŷ::AbstractArray, y::AbstractArray; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   _check_sizes(ŷ, y)
-  # The entropy of a one-hot target is zero, so the loss is the cross-entropy, from the label path
-  y isa OneHotArray && _islabels(ŷ, y, dims) && return crossentropy(ŷ, y; dims, agg, eps)
-  # Reduce entropy and cross-entropy by `dims`, then aggregate their per-dims
-  # KL values once. Use crossentropy to retain its one-hot label fast path.
-  # For a Bool or integer target (e.g. one-hot) `xlogx.(y)` is Float64, which would
-  # promote the loss, so compute the entropy in the float type of ŷ instead.
-  ylogy = eltype(y) <: AbstractFloat ? xlogx.(y) : xlogx.(float(eltype(ŷ)).(y))
-  entropy = sum(ylogy; dims = dims)
-  cross_entropy = crossentropy(ŷ, y; dims, agg = identity, eps)
-  agg(entropy .+ cross_entropy)
+  ϵ = ofeltype(ŷ, eps)
+  # A one-hot target has the single term log((1 + ϵ) / (ŷ + ϵ)), so use the label path of crossentropy
+  y isa OneHotArray && dims == 1 && return agg(log1p(ϵ) .+ crossentropy(ŷ, y; agg = identity, eps))
+  agg(_sum_ylogy(y, ϵ, dims) .- sum(xlogy.(y, ŷ, ϵ); dims = dims))
 end
+
+# Kept apart: Zygote skips the gradient of a constant `y` used twice in a function, but not three times.
+_sum_ylogy(y, ϵ, dims) = sum(xlogy.(y, y, ϵ); dims = dims)
 
 """
     poisson_loss(ŷ, y; agg = mean, eps = eps(eltype(ŷ)))

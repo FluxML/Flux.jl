@@ -4,7 +4,7 @@ using Statistics
 using Zygote
 using Zygote: @adjoint
 using ChainRulesCore
-using GPUArrays: AnyGPUArray
+using GPUArrays: AnyGPUArray, WrappedGPUArray
 using ..Flux: BFloat16, _to_bf16
 ofeltype(x, y) = convert(_upcasttype(float(eltype(x))), y)
 epseltype(x) = eps(_upcasttype(float(eltype(x))))
