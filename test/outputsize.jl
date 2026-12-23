@@ -396,6 +396,74 @@ end
   @test_throws ErrorException @eval @autosize (1,2,3) Dense(_=>2) |> f64
 end
 
+# A user-defined recurrent cell, for the `Recurrence` tests below.
+struct AutosizeTestCell
+  W::Matrix{Float32}
+end
+AutosizeTestCell((in, out)::Pair{<:Integer,<:Integer}) = AutosizeTestCell(randn(Float32, out, in))
+Flux.initialstates(c::AutosizeTestCell) = zeros(Float32, size(c.W, 1))
+function (c::AutosizeTestCell)(x::AbstractVecOrMat, h)
+  h′ = tanh.(c.W * x .+ h)
+  return h′, h′
+end
+
+@testset "autosize with Recurrence" begin
+  # `Recurrence` asks its cell for the initial state before calling it, while inside `@autosize`
+  # a cell with `_` is still a `LazyLayer`.
+  x = randn(Float32, 3, 10, 4)  # (in, len, batch)
+  m = @autosize (3, 10, 4) Recurrence(RNNCell(_ => 5))
+  @test m isa Recurrence
+  @test m.cell isa RNNCell
+  @test size(m.cell.Wi) == (5, 3)
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10, 4) Recurrence(GRUCell(_ => 5))
+  @test m.cell isa GRUCell
+  @test size(m.cell.Wi) == (15, 3)
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10, 4) Recurrence(GRUv3Cell(_ => 5))
+  @test m.cell isa GRUv3Cell
+  @test size(m.cell.Wi, 2) == 3
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10, 4) Recurrence(LSTMCell(_ => 5))  # the state is a tuple `(h, c)`
+  @test m.cell isa LSTMCell
+  @test size(m.cell.Wi, 2) == 3
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10) Recurrence(RNNCell(_ => 5))  # unbatched
+  @test size(m.cell.Wi, 2) == 3
+  @test size(m(x[:, :, 1])) == (5, 10)
+
+  m = @autosize (3, 10, 4) Chain(Dense(_ => 6), Recurrence(GRUCell(_ => 5)), x -> x[:, end, :], Dense(_ => 2))
+  @test m[2].cell isa GRUCell
+  @test size(m[2].cell.Wi, 2) == 6
+  @test size(m(x)) == (2, 4)
+
+  m = @autosize (3, 10, 4) SkipConnection(Recurrence(RNNCell(_ => 3)), +)
+  @test m.layers.cell isa RNNCell
+  @test size(m(x)) == (3, 10, 4)
+
+  m = @autosize (3, 10, 4) Parallel(vcat, Recurrence(RNNCell(_ => 5)), Recurrence(LSTMCell(_ => 2)))
+  @test size(m(x)) == (7, 10, 4)
+
+  # a custom cell, constructed from `in => out`
+  m = @autosize (3, 10, 4) Recurrence(AutosizeTestCell(_ => 5))
+  @test m.cell isa AutosizeTestCell
+  @test size(m(x)) == (5, 10, 4)
+
+  # a lazy cell that is already built is used as it is
+  l = Flux.LazyLayer("RNNCell(_ => 5)", x -> RNNCell(Flux.autosizefor(RNNCell, x) => 5), RNNCell(3 => 5))
+  @test size(Recurrence(l)(x)) == (5, 10, 4)
+
+  # gradients flow through a model built this way
+  m = @autosize (3, 10, 4) Recurrence(LSTMCell(_ => 5))
+  g = gradient(m -> sum(abs2, m(x)), m)[1]
+  @test size(g.cell.Wi) == size(m.cell.Wi)
+  @test !all(iszero, g.cell.Wi)
+end
+
 @testset "type matching" begin
   # Check that _match_eltype doesn't replace this with an array of Float32:
   @test Flux._match_eltype(Dense(2=>3), fill(Flux.Nil(),2,4)) isa Matrix{Flux.Nil}
