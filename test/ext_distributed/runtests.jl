@@ -2,10 +2,35 @@ using Test
 using Pkg
 using MPI
 
+run_nccl = get(ENV, "FLUX_TEST_DISTRIBUTED_NCCL", "false") == "true"
+# The NCCL pass needs the number of CUDA devices visible to this launcher,
+# but CUDA should not be loaded for MPI-only runs.
+if run_nccl
+    import CUDA
+end
+
 nprocs_str = get(ENV, "JULIA_MPI_TEST_NPROCS", "")
 nprocs = nprocs_str == "" ? clamp(Sys.CPU_THREADS, 2, 4) : parse(Int, nprocs_str)
+
+# `mpiexec` below starts every child on this host, so the children see the CUDA
+# devices of this process, and every NCCL rank needs its own device. An explicit
+# JULIA_MPI_TEST_NPROCS above the visible device count is an error instead of being
+# reduced silently; the default count is reduced to the visible devices and reported.
+function nccl_nprocs(nprocs, explicit::Bool)
+    ndevices = length(CUDA.devices())
+    ndevices > 0 || error("FLUX_TEST_DISTRIBUTED_NCCL=true, but no CUDA device is visible")
+    nprocs <= ndevices && return nprocs
+    explicit && error("JULIA_MPI_TEST_NPROCS=$nprocs, but only $ndevices CUDA devices are " *
+                      "visible; every NCCL rank needs its own device")
+    @info "NCCL pass: $ndevices processes, one per visible CUDA device (default was $nprocs)"
+    return ndevices
+end
+nccl_np = run_nccl ? nccl_nprocs(nprocs, nprocs_str != "") : 0
 testdir = @__DIR__
 isdistributedtest(f) = endswith(f, "_distributedtest.jl")
+# Files named `*_nccl_distributedtest.jl` test NCCLBackend only. The MPI pass skips them
+# instead of spending one MPI launch per process count on an early exit.
+isncclonly(f) = endswith(f, "_nccl_distributedtest.jl")
 distributedtestfiles = String[]
 for (root, dirs, files) in walkdir(testdir)
     for file in files
@@ -23,11 +48,13 @@ cur_proj = dirname(Pkg.project().path)
 timeout_seconds = parse(Float64, get(ENV, "FLUX_TEST_DISTRIBUTED_TIMEOUT", "120.0"))
 
 @testset "Distributed" begin
-    backends = get(ENV, "FLUX_TEST_DISTRIBUTED_NCCL", "false") == "true" ? ("mpi", "nccl") : ("mpi",)
+    backends = run_nccl ? ("mpi", "nccl") : ("mpi",)
     for backend_type in backends
-        np = backend_type == "nccl" ? min(nprocs, length(CUDA.devices())) : nprocs
+        np = backend_type == "nccl" ? nccl_np : nprocs
+        passfiles = backend_type == "nccl" ? distributedtestfiles :
+            filter(!isncclonly, distributedtestfiles)
         @testset "Backend: $(backend_type)" begin
-            @testset "$(basename(file))" for file in distributedtestfiles
+            @testset "$(basename(file))" for file in passfiles
                 @info "Running $file with $backend_type backend " *
                       "(env FLUX_TEST_DISTRIBUTED_BACKEND=$backend_type)"
 

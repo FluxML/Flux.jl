@@ -82,3 +82,15 @@ for arrType in (Array, aType)
 
     @test all(sendrecvbuf .≈ sum(1:tworkers) / tworkers)
 end
+
+if backend_name == "mpi"
+    # Without CUDA loaded no device assignment runs, so ranks can pass different
+    # `cuda_devices` requests to `MPIBackend` without blocking each other.
+    @testset "MPIBackend without CUDA: requests are not collective" begin
+        @test !DistributedUtils.__cuda_assignment_available()
+        DistributedUtils.initialize(MPIBackend;
+            cuda_devices=rank == tworkers - 1 ? missing : nothing)
+        @test DistributedUtils.initialized(MPIBackend)
+        @test MPI.Allreduce(1, +, MPI.COMM_WORLD) == tworkers
+    end
+end
