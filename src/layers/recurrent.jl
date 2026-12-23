@@ -1,4 +1,9 @@
-function scan(cell, x, state)
+scan(cell, x, state) = _isempty_seq(x) ? _scan_empty(cell, x, state) : _scan(cell, x, state)
+
+_isempty_seq(x) = size(x, 2) == 0
+
+ChainRulesCore.@non_differentiable _isempty_seq(::Any)
+function _scan(cell, x, state)
   xs = eachslice(x, dims = 2)
   # the first step is peeled off to give `y` a concrete element type
   yt, state = cell(first(xs), state)
@@ -9,6 +14,69 @@ function scan(cell, x, state)
   end
   return stack(y, dims = 2), state
 end
+
+# A sequence with no time steps gives an empty output and leaves the state alone. The cell is
+# not called: the output is made from the sizes given by `cell_outputsize`.
+_scan_empty(cell, x, state) = _scan_empty_output(cell, x, state), _scan_empty_state(cell, x, state)
+
+# The cells turn a vector state into a matrix for a batched input and promote the state eltype
+# with the input, so on an empty sequence the state comes back with the shape and eltype it
+# would have after a step, as for a non-empty sequence. The values are those of `state`.
+function _scan_empty_state(cell, x, state)
+  _empty_state(state, Base.tail(Base.tail(size(x))), _scan_eltype(cell, x, state))
+end
+
+_empty_state(s::AbstractArray, batch, ::Type{T}) where {T} = s .+ _state_zeros(s, batch, T)
+_empty_state(s::Tuple, batch, ::Type{T}) where {T} = map(si -> _empty_state(si, batch, T), s)
+_empty_state(s, batch, ::Type{T}) where {T} = s
+
+_state_zeros(s::AbstractArray, batch, ::Type{T}) where {T} = fill!(similar(s, T, size(s, 1), batch...), zero(T))
+ChainRulesCore.@non_differentiable _state_zeros(::Any...)
+
+function _scan_empty_output(cell, x, state)
+  xsize = (size(x, 1), Base.tail(Base.tail(size(x)))...)
+  ysize = cell_outputsize(cell, xsize, state)
+  return similar(x, _scan_eltype(cell, x, state), first(ysize), 0, Base.tail(ysize)...)
+end
+
+ChainRulesCore.@non_differentiable _scan_empty_output(::Any...)
+
+_scan_eltype(cell, x, state) = promote_type(eltype(x), eltype(_state_output(state)))
+
+_state_output(state::AbstractArray) = state
+_state_output(state::Tuple) = _state_output(first(state))
+_state_output(state) = throw(ArgumentError(
+  "can't tell the output size of the cell from a state of type $(typeof(state)); \
+   define `Flux.cell_outputsize` for the cell to process sequences with no time steps"))
+
+"""
+    Flux.cell_outputsize(cell, xsize, state) -> Dims
+
+The size of the output of `cell` for one time step, given the size `xsize` of the input step,
+such as `(in,)` or `(in, batch_size)`, and the `state`, without calling the cell.
+
+[`Recurrence`](@ref), [`RNN`](@ref), [`LSTM`](@ref), [`GRU`](@ref) and [`GRUv3`](@ref) use it to
+give an output of size `out × 0 × batch_size` for an input with no time steps.
+The default reads the output dimension from the state, or from the first array of a tuple
+state, as for `(h, c)`: `(size(h, 1), xsize[2:end]...)`.
+A custom cell whose output doesn't have the size of its state should add a method.
+
+# Examples
+```jldoctest
+julia> Flux.cell_outputsize(LSTMCell(2 => 3), (2, 4), Flux.initialstates(LSTMCell(2 => 3)))
+(3, 4)
+
+julia> struct Twice{C}; cell::C; end  # returns the output of `cell` stacked twice
+
+julia> (m::Twice)(x, state) = let (y, st) = m.cell(x, state); (vcat(y, y), st) end
+
+julia> Flux.cell_outputsize(m::Twice, xsize, state) = (2, 1) .* Flux.cell_outputsize(m.cell, xsize, state)
+
+julia> size(Recurrence(Twice(RNNCell(2 => 3)))(rand(Float32, 2, 0, 4), zeros(Float32, 3, 4)))
+(6, 0, 4)
+```
+"""
+cell_outputsize(cell, xsize, state) = (size(_state_output(state), 1), Base.tail(xsize)...)
 
 # Like `chunk(x, n; dims = 1)` but type stable (JuliaML/MLUtils.jl#260), returning a tuple of views.
 function _chunk1(x::AbstractArray{T,N}, ::Val{n}) where {T,N,n}
@@ -53,6 +121,8 @@ The `state` should be a valid state for the recurrent cell. If not provided, it 
 `Flux.initialstates(cell)`.
 
 The output is an array of size `out x len x batch_size`, where `out` is the output dimension of the cell.
+If a custom `cell` returns an output whose first dimension differs from the size of its state,
+define [`Flux.cell_outputsize`](@ref) so that empty sequences (length 0) produce the right output size.
 
 The operation performed is semantically equivalent to the following code:
 ```julia
@@ -953,3 +1023,9 @@ end
 function Base.show(io::IO, m::GRUv3)
   print(io, "GRUv3(", size(m.cell.Wi, 2), " => ", size(m.cell.Wi, 1) ÷ 3, ")")
 end
+
+# The built-in cells give their output size and eltype from their weights.
+const _BuiltinCell = Union{RNNCell, LSTMCell, GRUCell, GRUv3Cell}
+cell_outputsize(cell::_BuiltinCell, xsize, state) = (size(cell.Wh, 2), Base.tail(xsize)...)
+_scan_eltype(cell::_BuiltinCell, x, state) =
+  promote_type(eltype(x), eltype(cell.Wh), eltype(_state_output(state)))

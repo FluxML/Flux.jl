@@ -431,6 +431,74 @@ end
     end
 end
 
+@testset "sequence of length 0" begin
+    # https://github.com/FluxML/Flux.jl/issues/2822
+    for rnn in [RNN(2 => 3), LSTM(2 => 3), GRU(2 => 3), GRUv3(2 => 3)]
+        @test size(rnn(rand(Float32, 2, 0))) == (3, 0)
+        y = @inferred rnn(rand(Float32, 2, 0, 4))
+        @test y isa Array{Float32, 3} && size(y) == (3, 0, 4)
+        @test size(Recurrence(rnn.cell)(rand(Float32, 2, 0, 4))) == (3, 0, 4)
+
+        # return_state=true with default vector state must infer concrete types (batched & unbatched, Float32 & Float64)
+        rnn_s = Recurrence(rnn.cell; return_state = true)
+        y3, st3 = @inferred rnn_s(rand(Float32, 2, 0, 4))
+        @test size(y3) == (3, 0, 4)
+        @test (st3 isa Tuple ? all(s -> s isa Matrix{Float32} && size(s) == (3, 4), st3) : st3 isa Matrix{Float32} && size(st3) == (3, 4))
+        @inferred rnn_s(rand(Float32, 2, 3, 4))
+        @inferred rnn_s(rand(Float64, 2, 0, 4))
+        @inferred rnn_s(rand(Float64, 2, 0))
+    end
+
+    # the state values are returned unchanged
+    h = rand(Float32, 3, 4)
+    y, h2 = RNN(2 => 3; return_state = true)(rand(Float32, 2, 0, 4), h)
+    @test size(y) == (3, 0, 4) && h2 == h
+    hc = (rand(Float32, 3, 4), rand(Float32, 3, 4))
+    y, hc2 = LSTM(2 => 3; return_state = true)(rand(Float32, 2, 0, 4), hc)
+    @test size(y) == (3, 0, 4) && hc2 == hc
+
+    # nothing flows back through the empty output, the state passes straight through
+    x = rand(Float32, 2, 0, 4)
+    m = RNN(2 => 3; return_state = true)
+    @test Zygote.gradient(h -> sum(m(x, h)[2]), h)[1] == ones(Float32, 3, 4)
+    @test Zygote.gradient(h -> sum(m(x, h)[2]), rand(Float32, 3))[1] == fill(4f0, 3)
+    gm, gx = Zygote.gradient((m, x) -> sum(m(x)[1]), m, x)
+    @test gx === nothing
+    @test gm === nothing || all(isnothing, Functors.fleaves(gm))
+
+    # the output is made from sizes, without calling the cell
+    @test Flux.cell_outputsize(LSTMCell(2 => 3), (2, 4), Flux.initialstates(LSTMCell(2 => 3))) == (3, 4)
+    @test Flux.cell_outputsize(GRUCell(2 => 3), (2,), zeros(Float32, 3)) == (3,)
+    @test RNN(2 => 3)(rand(2, 0, 4)) isa Array{Float64, 3}  # like a nonempty Float64 input
+
+    # a custom cell is never called on empty input, leaves caller's state alone, and can override cell_outputsize
+    calls = Ref(0)
+    struct CountingTwiceCell{C}
+        cell::C
+        calls::Base.RefValue{Int}
+    end
+    function (m::CountingTwiceCell)(x, state)
+        m.calls[] += 1
+        state .= 1  # mutates the state, as some custom cells do
+        y, state = m.cell(x, state)
+        return vcat(y, y), state
+    end
+    Flux.cell_outputsize(m::CountingTwiceCell, xsize, state) =
+        (2, 1) .* Flux.cell_outputsize(m.cell, xsize, state)
+    rec = Recurrence(CountingTwiceCell(RNNCell(2 => 3), calls))
+    h0 = copy(h)
+    @test size(rec(rand(Float32, 2, 0, 4), h)) == (6, 0, 4)
+    @test calls[] == 0 && h == h0
+    @test size(rec(rand(Float32, 2, 2, 4), copy(h))) == (6, 2, 4)
+    @test calls[] == 2
+
+    # a state the default can't read asks for a method
+    struct OpaqueCell end
+    (::OpaqueCell)(x, state) = x, state
+    @test_throws ArgumentError Recurrence(OpaqueCell())(rand(Float32, 2, 0), :s)
+    @test size(Recurrence(OpaqueCell())(rand(Float32, 2, 3), :s)) == (2, 3)
+end
+
 @testset "type stability" begin
     for rnn in [RNN(2 => 3), LSTM(2 => 3), GRU(2 => 3), GRUv3(2 => 3)]
         @inferred rnn.cell(rand(Float32, 2, 4))
