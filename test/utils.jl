@@ -277,6 +277,19 @@ end
   @test gnew.y ≈ [1.0]
 end
 
+@testset "precision_mismatch preference" begin
+  d = Dense(3 => 2)
+  x64 = rand(Float64, 3)
+  @test Flux.PRECISION_MISMATCH == "warn"  # the default, unless set in LocalPreferences.toml
+  @test (@test_logs (:warn, r"Float32 parameters got Float64") Flux._precision_mismatch("warn", d, Float32, x64)) === nothing
+  @test_logs (:warn, r"Float16 parameters got Float32") Flux._precision_mismatch("warn", f16(d), Float16, rand(Float32, 3))
+  err = try Flux._precision_mismatch("error", d, Float32, x64) catch e; e end
+  @test err isa ArgumentError
+  @test occursin("Float32 parameters got Float64 input", sprint(showerror, err))
+  @test occursin("precision_mismatch", sprint(showerror, err))
+  @test d(x64) isa Vector{Float32}  # with the default, the input is still converted
+end
+
 @testset "Precision" begin
   m = Chain(Dense(10 => 5, relu; bias=false), Dense(5 => 2))
   x64 = rand(Float64, 10)
