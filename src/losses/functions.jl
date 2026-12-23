@@ -1,3 +1,5 @@
+# All losses follow the conventions listed in docs/src/reference/models/losses.md
+
 # In this file, doctests which differ in the printed Float32 values won't fail
 ```@meta
 DocTestFilters = r"[0-9\.]+f0"
@@ -70,8 +72,9 @@ julia> Flux.msle(Float32[0.9, 1.8, 2.7], 1:3)
 """
 function msle(ŷ, y; agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
+  ϵ = ofeltype(ŷ, eps)
   _check_sizes(ŷ, y)
-  agg((log.((ŷ .+ eps) ./ (y .+ eps))) .^2 )
+  agg((log.((ŷ .+ ϵ) ./ (y .+ ϵ))) .^2 )
 end
 
 function _huber_metric(abs_error, δ)
@@ -81,17 +84,11 @@ function _huber_metric(abs_error, δ)
     ((abs_error * abs_error) * temp) * x + δ * (abs_error - x * δ) * (1 - temp)
 end
 
-function _check_huber_delta(delta::Real)
-    delta > 0 || throw(DomainError(delta, "delta must be positive"))
-    return nothing
-end
-ChainRulesCore.@non_differentiable _check_huber_delta(::Any)
-
 """
     huber_loss(ŷ, y; delta = 1, agg = mean)
 
-Return the mean of the [Huber loss](https://en.wikipedia.org/wiki/Huber_loss)
-given the prediction `ŷ` and true values `y`. The threshold `delta` must be
+Return the [Huber loss](https://en.wikipedia.org/wiki/Huber_loss)
+given the prediction `ŷ` and true values `y`, aggregated by `agg`. The threshold `delta` must be
 positive (`delta > 0`).
 
                  | 0.5 * |ŷ - y|^2,            for |ŷ - y| <= δ
@@ -111,10 +108,9 @@ julia> Flux.huber_loss(ŷ, 1:3, delta=0.05)  # changes behaviour as |ŷ - y| >
 ```
 """
 function huber_loss(ŷ, y; agg = mean, delta::Real = 1)
-    _check_huber_delta(delta)
+    delta > 0 || throw(DomainError(delta, "delta must be positive"))
     ŷ, y = _upcast(ŷ), _upcast(y)
     δ = ofeltype(ŷ, delta)
-    _check_huber_delta(δ)
     _check_sizes(ŷ, y)
     abs_error = abs.(ŷ .- y)
 
@@ -208,6 +204,7 @@ dimension `dims`, e.g. a vector of length `size(ŷ, 2)` for a matrix `ŷ` and 
 The loss is then `agg(-log.(ŷ[y] .+ ϵ))`, where `ŷ[y]` are the entries of `ŷ` picked along `dims`
 by the labels, which `agg = identity` returns with the size of `y`.
 This gives the same loss as the one-hot encoding of `y`, without building it.
+For a single sample, i.e. a vector `ŷ`, the label is a 0-dimensional array such as `fill(2)`.
 
 Use [`label_smoothing`](@ref) to smooth the true labels as preprocessing before
 computing the loss.
@@ -251,11 +248,12 @@ julia> Flux.crossentropy(y_model, [1, 2, 3, 2, 1])  # integer class labels
 1.6076053f0
 ```
 """
-function crossentropy(ŷ, y; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
-  _islabels(ŷ, y, dims) && return agg(.-log.(_upcast(_gather_labels(ŷ, y, dims)) .+ eps))
+function crossentropy(ŷ::AbstractArray, y::AbstractArray; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
+  ϵ = ofeltype(ŷ, eps)
+  _islabels(ŷ, y, dims) && return agg(.-log.(_upcast(_gather_labels(ŷ, y, dims)) .+ ϵ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   _check_sizes(ŷ, y)
-  agg(.-sum(xlogy.(y, ŷ .+ eps); dims = dims))
+  agg(.-sum(xlogy.(y, ŷ .+ ϵ); dims = dims))
 end
 
 """
@@ -300,7 +298,7 @@ julia> Flux.logitcrossentropy(y_model, [1, 2, 3, 1, 2, 1, 1])  # integer class l
 1.5791205f0
 ```
 """
-function logitcrossentropy(ŷ, y; dims = 1, agg = mean)
+function logitcrossentropy(ŷ::AbstractArray, y::AbstractArray; dims = 1, agg = mean)
   _islabels(ŷ, y, dims) && return agg(_logitce(ŷ, y, dims))
   ŷ, y = _upcast(ŷ), _upcast(y)
   _check_sizes(ŷ, y)
@@ -369,7 +367,7 @@ julia> y_prob = softmax(reshape(vcat(1:3, 3:5), 2, 3) .* 1f0)
 julia> Flux.binarycrossentropy(y_prob[2,:], y_bin)
 0.43989f0
 
-julia> all(p -> 0 < p < 1, y_prob[2,:])  # else DomainError
+julia> all(p -> 0 <= p <= 1, y_prob[2,:])  # else DomainError
 true
 
 julia> y_hot = Flux.onehotbatch(y_bin, 0:1)
@@ -383,12 +381,17 @@ julia> Flux.crossentropy(y_prob, y_hot)
 """
 function binarycrossentropy(ŷ, y; agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
+  ϵ = ofeltype(ŷ, eps)
   _check_sizes(ŷ, y)
-  agg(@.(-xlogy(y, ŷ + eps) - xlogy(1 - y, 1 - ŷ + eps)))
+  agg(@.(-xlogy(y, ŷ + ϵ) - xlogy(1 - y, 1 - ŷ + ϵ)))
 end
 
 """
     logitbinarycrossentropy(ŷ, y; agg = mean)
+
+Return the binary cross-entropy loss of the logits `ŷ`, computed as
+
+    agg(@.((1 - y) * ŷ - logσ(ŷ)))
 
 Mathematically equivalent to
 [`binarycrossentropy(σ(ŷ), y)`](@ref) but is more numerically stable.
@@ -423,10 +426,12 @@ end
 
 Return the
 [Kullback-Leibler divergence](https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence)
-between the given probability distributions.
+between the given probability distributions, calculated as
 
-The `dims` keyword specifies the dimension reduced to compute each KL value.
-The aggregator `agg` is applied once to the array of per-`dims` KL values.
+    agg(sum(y .* log.(y) .- y .* log.(ŷ .+ ϵ); dims))
+
+where the terms with `y == 0` are zero.
+`dims` specifies the dimension (or the dimensions) containing the probabilities.
 
 The KL divergence is a measure of how much one probability distribution is different
 from the other. It is always non-negative, and zero only when both the distributions are equal.
@@ -456,7 +461,7 @@ julia> Flux.kldivergence(p1, p2; eps = 0)  # about 17.3 with the regulator
 Inf
 ```
 """
-function kldivergence(ŷ, y; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
+function kldivergence(ŷ::AbstractArray, y::AbstractArray; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   _check_sizes(ŷ, y)
   # The entropy of a one-hot target is zero, so the loss is the cross-entropy, from the label path
@@ -472,27 +477,29 @@ function kldivergence(ŷ, y; dims = 1, agg = mean, eps::Real = epseltype(ŷ))
 end
 
 """
-    poisson_loss(ŷ, y; agg = mean)
+    poisson_loss(ŷ, y; agg = mean, eps = eps(eltype(ŷ)))
 
-Return how much the predicted distribution `ŷ` diverges from the expected Poisson
-distribution `y`; calculated as -
+Return the loss of [Poisson regression](https://en.wikipedia.org/wiki/Poisson_regression), calculated as
 
-    sum(ŷ .- y .* log.(ŷ)) / size(y, 2)
+    agg(ŷ .- y .* log.(ŷ .+ ϵ))
 
-[More information.](https://peltarion.com/knowledge-center/documentation/modeling-view/build-an-ai-model/loss-functions/poisson).
+This is the negative log-likelihood of the counts `y` given their predicted means `ŷ`,
+up to a term that doesn't depend on `ŷ`.
+The `ϵ == eps` term is included to avoid infinity.
 
 # Example
 ```jldoctest
-julia> y_model = [1, 3, 3];  # data should only take integral values
+julia> y_model = [1, 3, 3];  # predicted means
 
 julia> Flux.poisson_loss(y_model, 1:3)
-0.5023128522198171
+0.502312852219817
 ```
 """
-function poisson_loss(ŷ, y; agg = mean)
+function poisson_loss(ŷ, y; agg = mean, eps::Real = epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
+  ϵ = ofeltype(ŷ, eps)
   _check_sizes(ŷ, y)
-  agg(ŷ .- xlogy.(y, ŷ))
+  agg(ŷ .- xlogy.(y, ŷ .+ ϵ))
 end
 
 """
@@ -501,7 +508,7 @@ end
 Return the [hinge_loss](https://en.wikipedia.org/wiki/Hinge_loss) given the
 prediction `ŷ` and true labels `y` (containing 1 or -1); calculated as
 
-    sum(max.(0, 1 .- ŷ .* y)) / size(y, 2)
+    agg(max.(0, 1 .- ŷ .* y))
 
 Usually used with classifiers like Support Vector Machines.
 See also: [`squared_hinge_loss`](@ref)
@@ -532,18 +539,18 @@ function hinge_loss(ŷ, y; agg = mean)
 end
 
 """
-    squared_hinge_loss(ŷ, y)
+    squared_hinge_loss(ŷ, y; agg = mean)
 
 Return the squared hinge_loss loss given the prediction `ŷ` and true labels `y`
 (containing 1 or -1); calculated as
 
-    sum((max.(0, 1 .- ŷ .* y)).^2) / size(y, 2)
+    agg((max.(0, 1 .- ŷ .* y)) .^ 2)
 
 Usually used with classifiers like Support Vector Machines.
 See also: [`hinge_loss`](@ref)
 
 # Example
-```jldoctes
+```jldoctest
 julia> y_true = [1, -1, 1, 1];
 
 julia> y_pred = [0.1, 0.3, 1, 1.5];
@@ -568,14 +575,17 @@ function squared_hinge_loss(ŷ, y; agg = mean)
 end
 
 """
-    dice_coeff_loss(ŷ, y; smooth = 1)
+    dice_coeff_loss(ŷ, y; dims = 1:ndims(ŷ), agg = mean, smooth = 1)
 
 Return a loss based on the dice coefficient.
 Used in the [V-Net](https://arxiv.org/abs/1606.04797) image segmentation
 architecture.
 The dice coefficient is similar to the F1_score. Loss calculated as:
 
-    1 - 2*sum(|ŷ .* y| + smooth) / (sum(ŷ.^2) + sum(y.^2) + smooth)
+    agg(1 .- (2 .* sum(ŷ .* y; dims) .+ smooth) ./ (sum(ŷ.^2; dims) .+ sum(y.^2; dims) .+ smooth))
+
+By default the sums run over all dimensions, which gives a single coefficient for the whole batch.
+Use `dims = 1:ndims(ŷ)-1` to compute one per sample, and then aggregate them by `agg`.
 
 # Example
 ```jldoctest
@@ -586,47 +596,67 @@ julia> Flux.dice_coeff_loss(y_pred, 1:3)
 
 julia> 1 - Flux.dice_coeff_loss(y_pred, 1:3)  # ~ F1 score for image segmentation
 0.99900760833609
+
+julia> Flux.dice_coeff_loss([0.9 0.2; 0.1 0.6], [1 0; 0 1], dims=1, agg=identity)  # one per sample
+1×2 Matrix{Float64}:
+ 0.0070922  0.0833333
 ```
 """
-function dice_coeff_loss(ŷ, y; smooth = 1)
+function dice_coeff_loss(ŷ::AbstractArray, y::AbstractArray; dims = 1:ndims(ŷ), agg = mean, smooth = 1)
   ŷ, y = _upcast(ŷ), _upcast(y)
   s = ofeltype(ŷ, smooth)
   _check_sizes(ŷ, y)
-  intersection = _sumall(y .* ŷ)
-  denom = _sumall(y .^ 2 .+ ŷ .^ 2)
-  sum(1 .- (2 .* intersection .+ s) ./ (denom .+ s))
+  intersection = sum(y .* ŷ; dims)
+  denom = sum(y .^ 2 .+ ŷ .^ 2; dims)
+  agg(1 .- (2 .* intersection .+ s) ./ (denom .+ s))
 end
 
 """
-    tversky_loss(ŷ, y; beta = 0.7)
+    tversky_loss(ŷ, y; dims = 1:ndims(ŷ), agg = mean, beta = 0.7)
 
 Return the [Tversky loss](https://arxiv.org/abs/1706.05721).
 Used with imbalanced data to give more weight to false negatives.
 Larger `β == beta` weigh recall more than precision (by placing more emphasis on false negatives).
 Calculated as:
 
-    1 - sum(|y .* ŷ| + 1) / (sum(y .* ŷ + (1 - β)*(1 .- y) .* ŷ + β*y .* (1 .- ŷ)) + 1)
+    agg(1 .- (TP .+ 1) ./ (TP .+ (1 - β) .* FP .+ β .* FN .+ 1))
 
+where `TP = sum(y .* ŷ; dims)`, `FP = sum((1 .- y) .* ŷ; dims)` and `FN = sum(y .* (1 .- ŷ); dims)`
+count the true positives, false positives and false negatives.
+As for [`dice_coeff_loss`](@ref), use `dims = 1:ndims(ŷ)-1` to compute one value per sample.
+
+# Example
+```jldoctest
+julia> y = [0, 1, 0, 1, 1, 1];
+
+julia> Flux.tversky_loss([1, 1, 1, 1, 1, 1], y)  # two false positives
+0.1071428571428571
+
+julia> Flux.tversky_loss([0, 1, 0, 1, 0, 0], y)  # two false negatives
+0.31818181818181823
+```
 """
-function tversky_loss(ŷ, y; beta::Real = 0.7)
+function tversky_loss(ŷ::AbstractArray, y::AbstractArray; dims = 1:ndims(ŷ), agg = mean, beta::Real = 0.7)
   ŷ, y = _upcast(ŷ), _upcast(y)
   β = ofeltype(ŷ, beta)
   _check_sizes(ŷ, y)
-  #TODO add agg
-  tp = _sumall(y .* ŷ)
-  fp = _sumall((1 .- y) .* ŷ)
-  fn = _sumall(y .* (1 .- ŷ))
-  sum(1 .- (tp .+ 1) ./ (tp .+ β .* fp .+ (1 - β) .* fn .+ 1))
+  tp = sum(y .* ŷ; dims)
+  fp = sum((1 .- y) .* ŷ; dims)
+  fn = sum(y .* (1 .- ŷ); dims)
+  agg(1 .- (tp .+ 1) ./ (tp .+ (1 - β) .* fp .+ β .* fn .+ 1))
 end
 
 """
     binary_focal_loss(ŷ, y; agg=mean, gamma=2, eps=eps(eltype(ŷ)))
 
-Return the [binary_focal_loss](https://arxiv.org/pdf/1708.02002.pdf)
-The input, 'ŷ', is expected to be normalized (i.e. [softmax](@ref Softmax) output).
+Return the [binary_focal_loss](https://arxiv.org/pdf/1708.02002.pdf), calculated as
 
-For hard labels `y ∈ {0, 1}`, `gamma = 0` gives the binary cross-entropy loss.
-The stabilizing `eps` is added inside the logarithm, as in
+    agg(@.(-(1 - p_t)^γ * log(p_t + ϵ)))
+
+where `p_t = y * ŷ + (1 - y) * (1 - ŷ)`, `γ == gamma` and `ϵ == eps`.
+The input, 'ŷ', is expected to be a probability (i.e. [sigmoid](@ref man-activations) output).
+
+For hard labels `y ∈ {0, 1}`, `gamma = 0` gives the binary cross-entropy loss,
 [`Losses.binarycrossentropy`](@ref).
 
 For `0 < gamma < 1`, the derivative of the modulating factor is singular at
@@ -656,9 +686,10 @@ true
 function binary_focal_loss(ŷ, y; agg=mean, gamma=2, eps::Real=epseltype(ŷ))
     ŷ, y = _upcast(ŷ), _upcast(y)
     γ = gamma isa Integer ? gamma : ofeltype(ŷ, gamma)
+    ϵ = ofeltype(ŷ, eps)
     _check_sizes(ŷ, y)
     p_t = y .* ŷ  + (1 .- y) .* (1 .- ŷ)
-    ce = .-log.(p_t .+ eps)
+    ce = .-log.(p_t .+ ϵ)
     weight = (1 .- p_t) .^ γ
     loss = weight .* ce
     agg(loss)
@@ -669,11 +700,15 @@ end
 
 Return the [focal_loss](https://arxiv.org/pdf/1708.02002.pdf)
 which can be used in classification tasks with highly imbalanced classes.
-It down-weights well-classified examples and focuses on hard examples.
+It down-weights well-classified examples and focuses on hard examples. Calculated as
+
+    agg(-sum(@.(y * (1 - ŷ)^γ * log(ŷ + ϵ)); dims))
+
 The input, 'ŷ', is expected to be normalized (i.e. [softmax](@ref Softmax) output).
 
 The modulating factor, `γ == gamma`, controls the down-weighting strength.
 For `γ == 0`, the loss is mathematically equivalent to [`Losses.crossentropy`](@ref).
+As for [`Losses.binary_focal_loss`](@ref), use `gamma ≥ 1` when finite gradients at `ŷ == 1` are required.
 
 # Example
 ```jldoctest
@@ -698,12 +733,12 @@ true
 See also: [`Losses.binary_focal_loss`](@ref) for binary (not one-hot) labels
 
 """
-function focal_loss(ŷ, y; dims=1, agg=mean, gamma=2, eps::Real=epseltype(ŷ))
+function focal_loss(ŷ::AbstractArray, y::AbstractArray; dims=1, agg=mean, gamma=2, eps::Real=epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   γ = gamma isa Integer ? gamma : ofeltype(ŷ, gamma)
+  ϵ = ofeltype(ŷ, eps)
   _check_sizes(ŷ, y)
-  ŷϵ = ŷ .+ eps
-  agg(sum(@. -y * (1 - ŷϵ)^γ * log(ŷϵ); dims))
+  agg(sum(@. -y * (1 - ŷ)^γ * log(ŷ + ϵ); dims))
 end
 
 """
@@ -714,24 +749,26 @@ which can be useful for training Siamese Networks. It is given by
 
     agg(@. (1 - y) * ŷ^2 + y * max(0, margin - ŷ)^2)
 
+where `ŷ` is the distance between the inputs of a pair, and `y` is 0 for similar pairs and 1 for dissimilar ones.
 Specify `margin` to set the baseline for distance at which pairs are dissimilar.
 
 # Example
 ```jldoctest
 julia> ŷ = [0.5, 1.5, 2.5];
 
-julia> Flux.siamese_contrastive_loss(ŷ, 1:3)
--4.833333333333333
+julia> Flux.siamese_contrastive_loss(ŷ, [0, 1, 1])
+0.08333333333333333
 
-julia> Flux.siamese_contrastive_loss(ŷ, 1:3, margin = 2)
--4.0
+julia> Flux.siamese_contrastive_loss(ŷ, [0, 1, 1], margin = 2)
+0.16666666666666666
 ```
 """
 function siamese_contrastive_loss(ŷ, y; agg = mean, margin::Real = 1)
     ŷ, y = _upcast(ŷ), _upcast(y)
     _check_sizes(ŷ, y)
     margin < 0 && throw(DomainError(margin, "Margin must be non-negative"))
-    return agg(@. (1 - y) * ŷ^2 + y * max(0, margin - ŷ)^2)
+    m = ofeltype(ŷ, margin)
+    return agg(@. (1 - y) * ŷ^2 + y * max(0, m - ŷ)^2)
 end
 
 ```@meta

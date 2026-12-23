@@ -47,18 +47,18 @@ if Base.find_package("Reactant") !== nothing
     include("ext_reactant/test_utils_reactant.jl")
 end
 
-# group here all losses, used in tests
-const ALL_LOSSES = [Flux.Losses.mse, Flux.Losses.mae, Flux.Losses.msle,
-                    Flux.Losses.crossentropy, Flux.Losses.logitcrossentropy,
-                    Flux.Losses.binarycrossentropy, Flux.Losses.logitbinarycrossentropy,
-                    Flux.Losses.kldivergence,
-                    Flux.Losses.huber_loss,
-                    Flux.Losses.tversky_loss,
-                    Flux.Losses.dice_coeff_loss,
-                    Flux.Losses.poisson_loss,
-                    Flux.Losses.hinge_loss, Flux.Losses.squared_hinge_loss,
-                    Flux.Losses.binary_focal_loss, Flux.Losses.focal_loss,
-                    Flux.Losses.siamese_contrastive_loss]
+# group here all losses, used in tests, by the kinds in docs/src/reference/models/losses.md
+const POINTWISE_LOSSES = [Flux.Losses.mse, Flux.Losses.mae, Flux.Losses.msle,
+                          Flux.Losses.binarycrossentropy, Flux.Losses.logitbinarycrossentropy,
+                          Flux.Losses.huber_loss,
+                          Flux.Losses.poisson_loss,
+                          Flux.Losses.hinge_loss, Flux.Losses.squared_hinge_loss,
+                          Flux.Losses.binary_focal_loss,
+                          Flux.Losses.siamese_contrastive_loss]
+const CLASS_LOSSES = [Flux.Losses.crossentropy, Flux.Losses.logitcrossentropy,
+                      Flux.Losses.kldivergence, Flux.Losses.focal_loss]
+const OVERLAP_LOSSES = [Flux.Losses.dice_coeff_loss, Flux.Losses.tversky_loss]
+const ALL_LOSSES = [POINTWISE_LOSSES; CLASS_LOSSES; OVERLAP_LOSSES]
 
 
 const TEST_MODELS = [

@@ -105,7 +105,7 @@ end
   @test kldivergence(gpu(p), gpu(q); dims=2, agg) ≈ kldivergence(p, q; dims=2, agg)
 end
 
-@testset "GPU: Dice and Tversky target edge cases" begin
+@testset "GPU: Dice and Tversky" begin
   pred = Float32[0.8 0.2; 0.3 0.7]
   targets = (Bool[1 0; 0 1], BitArray(Bool[1 0; 0 1]), onehotbatch([1, 2], 1:2))
   for target in targets
@@ -115,11 +115,10 @@ end
           gradient(x -> dice_coeff_loss(x, target), pred)[1]
   end
 
-  labels = Bool[1 0; 0 1]
-  @test dice_coeff_loss(0.5f0, gpu(labels)) ≈ dice_coeff_loss(0.5f0, labels)
-  @test dice_coeff_loss(gpu(pred), 1.0f0) ≈ dice_coeff_loss(pred, 1.0f0)
-  @test tversky_loss(0.5f0, gpu(labels)) ≈ tversky_loss(0.5f0, labels)
-  @test tversky_loss(gpu(pred), 1.0f0) ≈ tversky_loss(pred, 1.0f0)
+  target = Bool[1 0; 0 1]
+  for loss in OVERLAP_LOSSES
+    @test cpu(loss(gpu(pred), gpu(target); dims = 1, agg = identity)) ≈ loss(pred, target; dims = 1, agg = identity)
+  end
 end
 
 end #testset
