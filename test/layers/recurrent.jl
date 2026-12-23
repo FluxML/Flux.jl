@@ -390,6 +390,45 @@ end
             @test rec(x)[2][2] ≈ rnn(x)[2][2]
         end
     end
+
+    @testset "Functors.functor preserves return_state" begin
+        for cell in [RNNCell(2 => 3), LSTMCell(2 => 3), GRUCell(2 => 3), GRUv3Cell(2 => 3)]
+            for return_state in (false, true)
+                rec = Recurrence(cell; return_state)
+
+                ps1, re1 = Functors.functor(rec)
+                @test re1(ps1) isa Recurrence{return_state}
+                ps2, re2 = Functors.functor(typeof(rec), rec)
+                @test re2(ps2) isa Recurrence{return_state}
+
+                rec_fmap = Functors.fmap(identity, rec)
+                @test rec_fmap isa Recurrence{return_state}
+
+                rec64 = f64(rec)
+                @test rec64 isa Recurrence{return_state}
+                @test f32(rec64) isa Recurrence{return_state}
+                out64 = rec64(Float64.(x))
+                if return_state
+                    @test out64 isa Tuple
+                    @test size(out64[1]) == (3, 3, 4)
+                else
+                    @test out64 isa Array{Float64, 3}
+                    @test size(out64) == (3, 3, 4)
+                end
+
+                flat, re = Flux.destructure(rec)
+                @test re(flat) isa Recurrence{return_state}
+            end
+
+            rec = Recurrence(cell; return_state = true)
+            opt = Flux.setup(Adam(), rec)
+            grad = Flux.gradient(m -> sum(first(m(x))), rec)[1]
+            _, rec_upd = Flux.update!(opt, rec, grad)
+            @test rec_upd isa Recurrence{true}
+            y_upd, state_upd = rec_upd(x)
+            @test size(y_upd) == (3, 3, 4)
+        end
+    end
 end
 
 @testset "type stability" begin
