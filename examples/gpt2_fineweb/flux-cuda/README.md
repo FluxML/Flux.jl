@@ -43,9 +43,8 @@ still to be done.
 - **Attention.** With cuDNN.jl loaded, the causal attention of the bfloat16 model runs cuDNN's
   fused flash-attention kernels, forward and backward, so the `(T, T, heads, batch)` attention
   matrix is never materialized. In `Float32` it uses NNlib's fused kernel. The environment requires
-  GPUArrays 12.2, which copies the queries, keys and values out of their joint projection 9× faster
-  than 12.1 ([GPUArrays.jl#839](https://github.com/JuliaGPU/GPUArrays.jl/pull/839)), with which
-  the attention's forward and backward pass take 1.7× as long.
+  GPUArrays 12.2, which copies the queries, keys and values out of their joint projection
+  efficiently ([GPUArrays.jl#839](https://github.com/JuliaGPU/GPUArrays.jl/pull/839)).
 - **Fused kernels.** LayerNorm (`NNlib.layernorm`) and the cross-entropy over the logits run as
   fused kernels, forward and backward, that accumulate in `Float32`.
 - **Memory.** Zygote keeps every intermediate array of the forward pass for the backward pass, and

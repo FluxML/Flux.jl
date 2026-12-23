@@ -80,58 +80,44 @@ streams and tokenizes its dataset into `data/<dataset>/`: ~1 min and 0.95 GB for
 
 ## Performance
 
-Measured on **28 October 2026** on an **RTX 5090 (32 GB)** with driver 595.84, except for the
-three Julia versions, measured again on **12 November 2026** with driver 595.99.
-GPT-2 124M uses
+Measured on **23 December 2026** on an **RTX 5090 (32 GB)** with driver 595.99. GPT-2 124M uses
 `--preset fineweb --batchsize 16 --precision bf16`: 32 micro-batches of 16 × 1024 tokens per
 optimizer step (2^19 tokens). Each run takes **eight optimizer steps**, with validation,
-sampling, HellaSwag and checkpoints disabled. Steady timings and rates use steps 2–8; the first
-step includes compilation, but excludes package loading and data preparation. These are short
+sampling, HellaSwag and checkpoints disabled. Steady rates use steps 2–8; the first step
+includes compilation, but excludes package loading and data preparation. These are short
 benchmarks, not full training runs.
 
-Both Flux environments use Julia 1.13.2 (32 threads), Flux master at
-[`520788b`](https://github.com/FluxML/Flux.jl/commit/520788b44946473fcf27ca32f7899bd757591527),
-which includes [#2825](https://github.com/FluxML/Flux.jl/pull/2825), Optimisers 0.4.11 and
-MLDataDevices 1.18. The CUDA.jl one uses NNlib 0.9.59, CUDA.jl and cuDNN.jl 6.5.1,
-GPUArrays 12.2.0, cuDNN 9.28 and Zygote 0.7.18; the Reactant one uses NNlib 0.9.60 and
-Reactant 0.2.308.
-The Lux environment uses Julia 1.13.2 with `--threads=1,0`, Lux 1.31.6, ReactantNitro 0.2.2,
-Optimisers 0.4.11, NNlib 0.9.59 and Reactant 0.2.308.
-PyTorch is 2.14.1+cu130, with cuDNN 9.24, `datasets` 5.1 and 16 CPU threads. Each compiled
-PyTorch run starts with separate empty Inductor and Triton caches.
+Both Flux environments use Julia 1.13.5 (32 threads), Flux master at
+[`9e70594`](https://github.com/FluxML/Flux.jl/commit/9e70594e65606cd56023a966f6c2be650c718432),
+NNlib 0.9.62, Optimisers 0.4.14 and MLDataDevices 1.18.2. The CUDA.jl one uses CUDA.jl and
+cuDNN.jl 6.6.0, GPUArrays 12.5.0, cuDNN 9.29 and Zygote 0.7.23; the Reactant one uses
+Reactant 0.2.322. The Lux environment uses Julia 1.13.5 with `--threads=1,0`, Lux 1.33.0,
+ReactantNitro 0.2.6, Optimisers 0.4.14, NNlib 0.9.62 and Reactant 0.2.322. PyTorch is
+2.16.0+cu132, with cuDNN 9.28, `datasets` 5.2 and 16 CPU threads. Each compiled PyTorch run
+starts with separate empty Inductor and Triton caches.
 
-| | tokens/s | s/step | TFLOPS | first step |
+| | tokens/s | vs PyTorch `--compile` | first step | peak memory in use / reserved |
 | --- | --- | --- | --- | --- |
-| [Flux + Reactant](flux-reactant/) | 190k | 2.76 | 162.4 | 400 s |
-| [Lux + ReactantNitro](lux-reactant-nitro/) | 198k | 2.64 | 169.7 | 116.4 s |
-| [Flux + CUDA.jl](flux-cuda/) | 171k | 3.07 | 146.2 | 45.7 s |
-| [PyTorch](pytorch/), `--attn math` | 67k | 7.78 | 57.7 | 8.0 s |
-| [PyTorch](pytorch/), `--attn math --compile` | 107k | 4.90 | 91.6 | 18.6 s |
-| [PyTorch](pytorch/), `--attn flash` (the default) | 158k | 3.31 | 135.5 | 3.5 s |
-| [PyTorch](pytorch/), `--attn flash --compile` | 163k | 3.21 | 139.5 | 12.7 s |
+| [Flux + Reactant](flux-reactant/) | 191k | 1.16× | 195 s | 9.9 / 16.0 GiB |
+| [Lux + ReactantNitro](lux-reactant-nitro/) | 189k | 1.15× | 110 s | 11.3 / 16.0 GiB |
+| [Flux + CUDA.jl](flux-cuda/) | 171k | 1.04× | 48.2 s | 19.2 / 19.3 GiB |
+| [PyTorch](pytorch/), `--attn math` | 67k | 0.41× | 8.0 s | 26.3 / 27.4 GiB |
+| [PyTorch](pytorch/), `--attn math --compile` | 107k | 0.65× | 17.7 s | 25.4 / 25.9 GiB |
+| [PyTorch](pytorch/), `--attn flash` (the default) | 159k | 0.97× | 3.4 s | 16.5 / 16.7 GiB |
+| [PyTorch](pytorch/), `--attn flash --compile` | 164k | 1.00× | 12.6 s | 16.5 / 16.8 GiB |
 
-Allocator peaks from the **same eight-step runs**, including model/optimizer setup and the
-first step. GiB means 2^30 bytes. These are allocator counters, not total device memory as
-reported by `nvidia-smi`.
-
-| | peak memory in use | peak reserved |
-| --- | --- | --- |
-| Flux + Reactant | 9.9 GiB | 16.0 GiB |
-| Lux + ReactantNitro | 11.3 GiB | 16.0 GiB |
-| Flux + CUDA.jl | 19.2 GiB | 19.3 GiB |
-| PyTorch, `--attn math` | 26.4 GiB | 27.6 GiB |
-| PyTorch, `--attn math --compile` | 25.5 GiB | 25.9 GiB |
-| PyTorch, `--attn flash` | 16.5 GiB | 16.7 GiB |
-| PyTorch, `--attn flash --compile` | 16.5 GiB | 16.8 GiB |
+*tokens/s* is the steady rate, and the speedup is relative to PyTorch with flash attention and
+`--compile`. The Lux row averages two runs, whose first steps took 116 and 104 s. The memory
+peaks come from the same eight-step runs, including model/optimizer setup and the first step;
+GiB means 2^30 bytes. These are allocator counters, not total device memory as reported by
+`nvidia-smi`.
 
 Reactant preallocation was disabled with `XLA_REACTANT_GPU_PREALLOCATE=false`; the scripts
 otherwise reserve 90% of GPU memory. Its counters are `Reactant.XLA.allocatorstats()`'s
 `peak_bytes_in_use` and `peak_pool_bytes`. CUDA uses the memory pool's `USED_MEM_HIGH` and
 `RESERVED_MEM_HIGH`; PyTorch uses `max_memory_allocated()` and `max_memory_reserved()`.
-A second run of the Lux version gave the same steady speed (within 0.5%) and peak in use, and a
-first step of 99 s. Both Reactant versions reserve 16.0 GiB because the host runs ahead of the
-device: Flux + Reactant reserves 12.0 GiB when it reads each loss back as soon as its micro-batch
-is queued (see below).
+Both Reactant versions reserve more than they use because the host queues micro-batches ahead
+of the device.
 
 To reproduce the Julia timing run from either Flux environment:
 
@@ -151,52 +137,38 @@ attention/compilation combination in the table. Set `TORCHINDUCTOR_CACHE_DIR` an
 `MKL_NUM_THREADS=16` to match the CPU thread count.
 
 - **Reactant** compiles the forward pass, the backward pass and the optimizer update into one XLA
-  program, which fuses the elementwise operations and plans the memory of the whole step. Since
-  Reactant 0.2.305, NNlib's `scaled_dot_product_attention`, which the attention calls,
-  compiles to cuDNN's flash-attention kernels for bfloat16 inputs, in the forward and the backward
-  pass ([Reactant.jl#3615](https://github.com/EnzymeAD/Reactant.jl/pull/3615)). With Reactant
-  0.2.301, which materialized the attention matrix, Flux trained at 131k tokens/s with 18.9 GiB
-  in use: it is now 1.45× faster with half the memory, 11% faster than CUDA.jl and 17% faster than
-  compiled PyTorch with flash attention. Its first step includes compiling that program, which
-  took 636 s with Reactant 0.2.301, and 787 s with Reactant 0.2.307 when the model computed the
-  queries, keys and values with three projections (Flux's `Attention`) instead of one. The compile
-  time grows quadratically with the number of arrays
-  ([Reactant.jl#3511](https://github.com/EnzymeAD/Reactant.jl/issues/3511)), and there were 196
-  parameter arrays instead of 148, each with its optimizer state. Since NNlib 0.9.56, the activations stay in
-  bfloat16 with `Float32` LayerNorm parameters, fixing the promotion in NNlib 0.9.55. NNlib 0.9.60
-  computes LayerNorm's variance about a detached copy of the mean under Reactant, which drops a
-  zero gradient term from the backward pass
-  ([NNlib.jl#920](https://github.com/FluxML/NNlib.jl/pull/920)): with NNlib 0.9.59, Flux trained
-  at 186k tokens/s.
+  program, which fuses the elementwise operations and plans the memory of the whole step. NNlib's
+  `scaled_dot_product_attention`, which the attention calls, compiles to cuDNN's flash-attention
+  kernels for bfloat16 inputs, in the forward and the backward pass
+  ([Reactant.jl#3615](https://github.com/EnzymeAD/Reactant.jl/pull/3615)). Flux + Reactant is
+  12% faster than CUDA.jl and 16% faster than compiled PyTorch with flash attention, with 60% of
+  its memory in use. Its first step includes compiling that program, whose compile time grows
+  quadratically with the number of arrays
+  ([Reactant.jl#3511](https://github.com/EnzymeAD/Reactant.jl/issues/3511)): computing the
+  queries, keys and values with one projection leaves 148 parameter arrays, each with its
+  optimizer state. The activations stay in bfloat16 with `Float32` LayerNorm parameters, and
+  under Reactant, NNlib computes LayerNorm's variance about a detached copy of the mean, which
+  drops a zero gradient term from the backward pass
+  ([NNlib.jl#920](https://github.com/FluxML/NNlib.jl/pull/920)).
 - **Lux + ReactantNitro** compiles the same program through Nitro, which owns the loop,
   accumulating the gradients of the 32 micro-batches and updating the parameters with the
   optimizer. Its model calls `scaled_dot_product_attention` with `is_causal = true` too, and
-  reaches 198k tokens/s, 4% above Flux + Reactant, compared with 141k tokens/s and 20.1 GiB in
-  use with the attention matrix materialized (NNlib's deprecated `dot_product_attention` with a
-  causal mask, with Reactant 0.2.307). Its first step takes 99–116 s, compared with 400 s; why
-  has not been investigated, but Nitro flattens the parameters and the optimizer state into one
-  buffer per parameter group, which keeps the optimizer program from growing with the number of
-  arrays ([Reactant.jl#3511](https://github.com/EnzymeAD/Reactant.jl/issues/3511)). Its
+  reaches 189k tokens/s, 1% below Flux + Reactant. Its first step takes 104–116 s, compared with
+  195 s for Flux; why has not been investigated, but Nitro flattens the parameters and the
+  optimizer state into one buffer per parameter group, which keeps the optimizer program from
+  growing with the number of arrays
+  ([Reactant.jl#3511](https://github.com/EnzymeAD/Reactant.jl/issues/3511)). Its
   precision policy is PyTorch's: `Float32` parameters, of which the model sees a bfloat16 copy,
   but for the LayerNorm ones, with LayerNorm and the loss computed in `Float32`. The 30M-parameter
   `tinystories` run trains to a validation loss close to the Flux version's (1.501 after 7000
   steps, against 1.488 after 7232), see [`lux-reactant-nitro/`](lux-reactant-nitro/#results).
-- **Flux + Reactant against Lux + ReactantNitro.** Flux's step took 0.12 s longer than Lux's in
-  these runs. With Optimisers 0.4.11, `AccumGrad` accounted for 0.11 s of that gap. Under tracing,
-  Flux ran the whole optimizer on every micro-batch and selected the old state back on the 31
-  that only accumulate, 4.9 ms each. Nitro runs a separate optimizer program once per step.
-  [Optimisers 0.4.14](https://github.com/FluxML/Optimisers.jl/pull/249) skips the optimizer update
-  on accumulation-only micro-batches under Reactant. Before NNlib 0.9.60, Flux's compiled
-  forward and backward passes with gradient accumulation took 82.6 ms per micro-batch, a 32nd
-  of Lux's step. On synthetic batches, running only gradient accumulation on those
-  micro-batches yielded 196k tokens/s. Since
-  [#2825](https://github.com/FluxML/Flux.jl/pull/2825), `trainstep!` returns the loss on the
-  device, and the training loop reads the 32 losses once every micro-batch of the step is queued,
-  so that loading a batch overlaps the micro-batches before it, as Nitro does. With NNlib 0.9.59,
-  reading each loss back as soon as its micro-batch is queued, as `trainstep!` did before
-  ([#2801](https://github.com/FluxML/Flux.jl/issues/2801)), made the same run take 2.97 s per
-  step (176k tokens/s) instead of 2.82 s, as fast as with Reactant 0.2.307 and NNlib master on
-  6 November.
+- **Flux + Reactant and Lux + ReactantNitro** run the micro-batches the same way. `trainstep!`
+  returns the loss on the device ([#2825](https://github.com/FluxML/Flux.jl/pull/2825)), and the
+  training loop reads the 32 losses once every micro-batch of the step is queued, so that loading
+  a batch overlaps the micro-batches before it, as Nitro does. Under Reactant, `AccumGrad` skips
+  the optimizer update on the micro-batches that only accumulate
+  ([Optimisers.jl#249](https://github.com/FluxML/Optimisers.jl/pull/249)), where Nitro runs a
+  separate optimizer program once per step.
 - **CUDA.jl** runs the attention as cuDNN's flash-attention kernels, LayerNorm and the
   cross-entropy as fused kernels. Flux 0.16.15 paces garbage collections between micro-batches
   and runs a full collection after the first step that compiles; no manual collections are needed.

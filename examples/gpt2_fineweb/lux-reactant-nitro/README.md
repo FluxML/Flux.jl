@@ -52,15 +52,14 @@ The options are those of the other versions (`--help` lists them), with these di
 ## Results
 
 The [shared comparison](../README.md#performance) records the GPT-2 124M timings and memory on the
-RTX 5090: 198k tokens/s in steady state, with a first step of 99–116 s that includes compilation.
+RTX 5090: 189k tokens/s in steady state, with a first step of 104–116 s that includes compilation.
 The TinyStories run below used Julia 1.13.2, Lux 1.31.5, ReactantNitro 0.2.2 and Reactant 0.2.307,
 with flash attention.
 
-**`tinystories`** — 19 minutes in total with the default options: 7000 steps at 0.136 s on
-average (~482k tokens/s), their compilation, and the 28 validations with samples. The validation
-loss goes 3.229 → 2.034 → 1.666 → **1.501** at steps 250, 1000, 3000 and 7000 (3.209, 2.033,
-1.665 and 1.498 with Reactant 0.2.301 and the attention matrix materialized), close to the Flux
-version (1.488 at step 7232, with the schedule of 7232 steps), and the samples are fluent:
+**`tinystories`** — 19 minutes in total with the default options, including compilation and the
+28 validations with samples. The validation loss goes 3.229 → 2.034 → 1.666 → **1.501** at steps
+250, 1000, 3000 and 7000, close to the Flux version (1.488 at step 7232, with the schedule of 7232
+steps), and the samples are fluent:
 
 > Hello, I'm a language model, a teddy bear. I love your jokes and my stories. Do you want to hear
 > one of my stories and have more fun?"

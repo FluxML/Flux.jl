@@ -15,14 +15,14 @@ learning-rate schedule, cross-entropy loss, the same command-line options and lo
 
 ```console
 $ cd examples/resnet_tinyimagenet/pytorch
-$ uv sync                                              # torch (cu130) + datasets
+$ uv sync                                              # torch (cu132) + datasets
 $ uv run python resnet_tinyimagenet.py                 # 30 epochs (the default)
 $ uv run python resnet_tinyimagenet.py --epochs 3 --compile
 $ uv run python resnet_tinyimagenet.py --help
 ```
 
 `--compile` wraps the model in `torch.compile` (TorchInductor). The `torch` dependency is pinned to
-the CUDA 13.0 wheel index (`cu130`), which supports recent NVIDIA GPUs (Blackwell / RTX 50-series
+the CUDA 13.2 wheel index (`cu132`), which supports recent NVIDIA GPUs (Blackwell / RTX 50-series
 included). Drop the `[tool.uv.sources]` / `[[tool.uv.index]]` blocks from `pyproject.toml` to fall
 back to the default wheels.
 
@@ -31,7 +31,7 @@ back to the default wheels.
 - **Initialization** follows each framework's defaults: Flux's `Conv` and `Dense` use
   `glorot_uniform` weights and zero biases, PyTorch's `Conv2d` and `Linear` use
   `kaiming_uniform(a=√5)`, whose weights in most 3×3 convolutions are ~1.7× smaller. In the
-  three-epoch runs, PyTorch reaches 30.4–31.4% validation accuracy and Flux 33.2–35.3%.
+  three-epoch runs, PyTorch reaches 31.1–31.9% validation accuracy and Flux 33.3–34.6%.
   Use `nn.init.xavier_uniform_` weights and zero biases to match Flux's initialization.
 - **Augmentation** runs on the GPU and is vectorized over the batch (one crop offset + flip decision
   per batch) rather than per image as in the Julia `augment`, which runs on the CPU in the

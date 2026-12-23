@@ -44,20 +44,15 @@ each), `--precision` (see below), `--resume`, `--seed`, `--data-dir`, `--log-dir
 ## Results
 
 The [shared comparison](../README.md#performance) records current GPT-2 124M timings and memory
-measurements on the RTX 5090. NNlib 0.9.56 fixes the LayerNorm activation promotion that slowed
-down bfloat16 training with Flux 0.16.14 and NNlib 0.9.55.
+measurements on the RTX 5090.
 
 The TinyStories run below used Julia 1.13.2, Flux 0.16.15, NNlib master
 ([`deba175`](https://github.com/FluxML/NNlib.jl/commit/deba175a3de20e11e8cca82d36862cb89d97eeb3))
 and Reactant 0.2.307, with flash attention.
 
-**`tinystories`** — 21 minutes in total: 17 minutes of training (0.14 s per step, ~460k tokens/s)
-after 1.6 minutes of compilation, and the 29 validations with samples. The validation loss goes
-3.234 → 2.024 → 1.663 → **1.488** at steps 250, 1000, 3000 and 7232 (3.235, 2.028, 1.661 and 1.484
-with three projections in the attention, Flux's `Attention`, and 2.6 minutes of compilation),
-compared with 3.21, 2.01, 1.67 and 1.488 with Flux 0.16.13, NNlib 0.9.50 and Reactant 0.2.295,
-which materialized the attention matrix (and 1.486 with `Float32` parameters in that
-environment), and the samples are fluent:
+**`tinystories`** — 21 minutes in total, including compilation and the 29 validations with samples.
+The validation loss goes 3.234 → 2.024 → 1.663 → **1.488** at steps 250, 1000, 3000 and 7232, and
+the samples are fluent:
 
 > Hello, I'm a language model, and I can be your friend." The bird was happy to have a friend to
 > play with, and they played together all the time.
@@ -70,8 +65,8 @@ loaded into this model: acc = 0.2861, acc_norm = 0.2956 (reference: 0.2859, 0.29
 - **Precision.** With `--precision bf16` (the default) the model is converted with `Flux.bf16`:
   weights and activations are bfloat16, LayerNorm parameters stay in `Float32`, the optimizer
   keeps and updates `Float32` master weights (`MixedPrecision(Float32, rule)`), and the loss is
-  computed in `Float32`. Since NNlib 0.9.56, LayerNorm's output stays in bfloat16 too, fixing
-  the activation promotion with NNlib 0.9.55. `tf32` keeps everything in `Float32` with XLA's default
+  computed in `Float32`; LayerNorm's output stays in bfloat16. `tf32` keeps everything in
+  `Float32` with XLA's default
   matmul precision on NVIDIA GPUs (TF32-like), and `f32` is exact
   (`Reactant.with_config(; dot_general_precision = PrecisionConfig.HIGHEST)` around the training
   loop, as the setting is read when a step is compiled).
