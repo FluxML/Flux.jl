@@ -21,6 +21,19 @@ end
         ge = first(Flux.gradient(loss, AutoEnzyme(), ŷ, Const(y)))
         @test ge ≈ gz rtol=1e-4 atol=1e-4
     end
+
+    @testset "Enzyme focal_loss at saturated predictions" begin
+        ŷ_sat = Float32[1 0; 0 1]
+        y_sat = [1 0; 0 1]
+        ŷ_mix = Float32[1 0.2; 0 0.8]
+        y_mix = [0 0; 1 1]
+        for (p, t) in ((ŷ_sat, y_sat), (ŷ_mix, y_mix)), g in (1.5, 0.0)
+            gz = only(Flux.gradient(x -> Flux.focal_loss(x, t; gamma=g), AutoZygote(), p))
+            ge = first(Flux.gradient((x, y) -> Flux.focal_loss(x, y; gamma=g), AutoEnzyme(), p, Const(t)))
+            @test all(isfinite, ge)
+            @test ge ≈ gz
+        end
+    end
 end
 
 @testset "loss gradients, Float16 and BFloat16" begin

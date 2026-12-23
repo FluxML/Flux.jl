@@ -435,6 +435,51 @@ end
     @test Flux.focal_loss(ŷ, y) ≈ 1.1277571935622628
     @test Flux.focal_loss(ŷ1, y1) ≈ 0.45990566879720157
     @test Flux.focal_loss(ŷ, y; gamma=0) ≈ Flux.crossentropy(ŷ, y)
+    # predictions equal to 1 should not produce DomainError, negative loss, or NaN
+    ŷ_sat = Float32[1 0; 0 1]
+    y_sat = [1 0; 0 1]
+    @test iszero(Flux.focal_loss(ŷ_sat, y_sat))
+    @test Flux.focal_loss(ŷ_sat, y_sat; gamma=1.5) isa Float32
+    @test iszero(Flux.focal_loss(ŷ_sat, y_sat; gamma=1.5))
+    @test iszero(Flux.focal_loss(ŷ_sat, y_sat; gamma=0.5))
+    @test iszero(Flux.focal_loss(softmax(Float32[100, -100]), [1, 0]; gamma=1.5))
+    @test iszero(Flux.focal_loss(ŷ_sat, y_sat; eps=0))
+    @test iszero(Flux.focal_loss([1f0, 0f0], [1, 0]; eps=0))
+    @test Flux.focal_loss(f16(ŷ_sat), f16(y_sat); gamma=1.5) isa Float32
+    @test iszero(Flux.focal_loss(f16(ŷ_sat), f16(y_sat); gamma=1.5))
+    @test Flux.focal_loss(bf16(ŷ_sat), bf16(y_sat); gamma=1.5) isa Float32
+    @test iszero(Flux.focal_loss(bf16(ŷ_sat), bf16(y_sat); gamma=1.5))
+    for t in (Bool[1 0; 0 1], BitArray(Bool[1 0; 0 1]), onehotbatch([1, 2], 1:2))
+        @test iszero(Flux.focal_loss(ŷ_sat, t; gamma=1.5))
+        @test iszero(Flux.gradient(p -> Flux.focal_loss(p, t; gamma=1.5), ŷ_sat)[1])
+    end
+    ŷ_mix = Float32[1 0.2; 0 0.8]
+    y_mix = [0 0; 1 1]
+    @test Flux.focal_loss(ŷ_mix, y_mix; gamma=1.5) ≈
+          (-log(eps(Float32)) - 0.2f0^1.5f0 * log(0.8f0 + eps(Float32))) / 2
+    @test Flux.focal_loss(ŷ_mix, y_mix; gamma=1.5, agg=sum) ≈
+          2 * Flux.focal_loss(ŷ_mix, y_mix; gamma=1.5)
+    @test Flux.focal_loss(permutedims(ŷ_mix), permutedims(y_mix); dims=2, gamma=1.5) ≈
+          Flux.focal_loss(ŷ_mix, y_mix; dims=1, gamma=1.5)
+    @test Flux.focal_loss(ŷ_sat, y_sat; gamma=0) ==
+          Flux.crossentropy(ŷ_sat, y_sat)
+    @test Flux.focal_loss(ŷ_sat, y_sat; gamma=0.0) ==
+          Flux.crossentropy(ŷ_sat, y_sat)
+    for backend in (AutoZygote(), AutoMooncake())
+        @test iszero(
+            Flux.gradient(p -> Flux.focal_loss(p, y_sat; gamma=1.5), backend, ŷ_sat)[1],
+        )
+        g_mix = Flux.gradient(p -> Flux.focal_loss(p, y_mix; gamma=1.5), backend, ŷ_mix)[1]
+        @test all(isfinite, g_mix)
+        @test g_mix ≈ ForwardDiff.gradient(p -> Flux.focal_loss(p, y_mix; gamma=1.5), ŷ_mix)
+        @test Flux.gradient(p -> Flux.focal_loss(p, y_sat; gamma=0.0), backend, ŷ_sat)[1] ≈
+              Flux.gradient(p -> Flux.crossentropy(p, y_sat), ŷ_sat)[1]
+    end
+    for (T, conv) in ((Float16, f16), (BFloat16, bf16))
+        g_lp = Flux.gradient(p -> Flux.focal_loss(p, conv(y_sat); gamma=1.5), conv(ŷ_sat))[1]
+        @test eltype(g_lp) == T
+        @test iszero(g_lp)
+    end
     # the old Greek keywords `γ`, `ϵ` are not accepted, rather than silently ignored
     @test_throws MethodError Flux.focal_loss(ŷ, y; γ=0)
     @test_throws MethodError Flux.focal_loss(ŷ, y; ϵ=0.1)

@@ -672,7 +672,14 @@ It down-weights well-classified examples and focuses on hard examples.
 The input, 'ŷ', is expected to be normalized (i.e. [softmax](@ref Softmax) output).
 
 The modulating factor, `γ == gamma`, controls the down-weighting strength.
-For `γ == 0`, the loss is mathematically equivalent to [`Losses.crossentropy`](@ref).
+For `gamma == 0`, the loss matches [`Losses.crossentropy`](@ref) (for array targets
+`y` of the same size as `ŷ`). The stabilizing `eps` is added inside
+`xlogy(y, ŷ + eps)`, as in [`Losses.crossentropy`](@ref).
+
+For `0 < gamma < 1`, the derivative of the modulating factor is singular at
+`ŷ = 1`; a saturated prediction (`ŷ == 1`) can therefore have a non-finite
+(`Inf` or `NaN`) gradient. Use `gamma ≥ 1` (or `gamma == 0`) when finite
+gradients at that endpoint are required.
 
 # Example
 ```jldoctest
@@ -701,8 +708,8 @@ function focal_loss(ŷ, y; dims=1, agg=mean, gamma=2, eps::Real=epseltype(ŷ))
   ŷ, y = _upcast(ŷ), _upcast(y)
   γ = gamma isa Integer ? gamma : ofeltype(ŷ, gamma)
   _check_sizes(ŷ, y)
-  ŷϵ = ŷ .+ eps
-  agg(sum(@. -y * (1 - ŷϵ)^γ * log(ŷϵ); dims))
+  iszero(γ) && return agg(sum(@. -xlogy(y, ŷ + eps); dims))
+  agg(sum(@. -(1 - ŷ)^γ * xlogy(y, ŷ + eps); dims))
 end
 
 """

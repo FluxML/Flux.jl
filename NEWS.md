@@ -4,6 +4,7 @@ See also [github's page](https://github.com/FluxML/Flux.jl/releases) for a compl
 
 ## Unreleased
 
+- `focal_loss` no longer throws a `DomainError` for non-integer `gamma` or returns negative/`NaN` losses when `ŷ == 1` or `eps == 0` with `y == 0, ŷ == 0`. It added `eps` to `ŷ` before computing `(1 - ŷ)^gamma` and used `y * log(ŷ + eps)`; now `eps` is added inside `xlogy(y, ŷ + eps)` and `gamma == 0` matches `crossentropy`. This shifts loss values by O(eps) for all inputs ([#2918](https://github.com/FluxML/Flux.jl/issues/2918)).
 - `outputsize` and `@autosize` work with `Upsample(:bilinear)` and `Upsample(:trilinear)`. They threw a `MethodError` for `round(::Nil, ...)` from NNlib's `upsample_linear` kernel (or a `KernelException` hiding it) ([#2854](https://github.com/FluxML/Flux.jl/issues/2854)).
 - `outputsize` and `@autosize` work with an active `AlphaDropout` (built with `active = true`, or after `trainmode!`). They threw `MethodError: Flux.NilNumber.Nil(::Flux.NilNumber.Nil) is ambiguous`; `Nil(::Nil)` now returns `nil` ([#2862](https://github.com/FluxML/Flux.jl/issues/2862)).
 - `InstanceNorm` with `track_stats=true` throws an `ArgumentError` when trained on an input with a single spatial element per channel, such as 1×1 feature maps. It wrote `-Inf` or `NaN` into the running variance, as the variance of a single value is undefined, and then failed in test mode with a `DomainError` ([#2868](https://github.com/FluxML/Flux.jl/issues/2868)).
