@@ -1,4 +1,3 @@
-using BSON: BSON
 using FiniteDifferences: FiniteDifferences
 using Flux
 using Flux: OneHotArray, OneHotMatrix, OneHotVector,
@@ -9,6 +8,7 @@ using Flux: gradient, withgradient # explicit import to avoid ambiguity with Zyg
 using ForwardDiff: ForwardDiff
 using Functors: Functors, fmapstructure_with_path, fmap
 using IterTools: ncycle
+using JLD2: JLD2
 using LinearAlgebra
 using Mooncake: Mooncake
 using MLUtils: MLUtils, batch, unstack, unsqueeze, 
