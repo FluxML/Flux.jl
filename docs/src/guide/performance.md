@@ -14,7 +14,7 @@ not because the operations are faster, but because the memory usage is halved.
 Which means allocations occur much faster.
 And you use less memory.
 
-Flux's layers convert input of higher precision than their parameters, such as `Float64` input to a layer with `Float32` parameters, and print a warning the first time.
+`Dense` and the convolutional layers convert input of higher precision than their parameters, such as `Float64` input to a layer with `Float32` parameters, and print a warning the first time.
 To find where such input comes from, you can turn this warning into an error, which comes with a stack trace:
 
 ```julia

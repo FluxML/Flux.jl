@@ -14,7 +14,12 @@ _match_eltype(layer, ::Type{T}, x::AbstractArray{T}) where {T} = x
 
 # What to do when a layer gets input of higher precision than its parameters: "warn" (the
 # default) or "error", which gives a stack trace. Set with the preference "precision_mismatch", see #2454.
-const PRECISION_MISMATCH = @load_preference("precision_mismatch", "warn")
+function _check_precision_mismatch(mode)
+  mode in ("warn", "error") || throw(ArgumentError(LazyString(
+    "The Flux preference `precision_mismatch` must be \"warn\" or \"error\", got ", repr(mode), ".")))
+  return mode
+end
+const PRECISION_MISMATCH = _check_precision_mismatch(@load_preference("precision_mismatch", "warn"))
 
 function _precision_mismatch(mode, layer, ::Type{T}, x) where {T}
   mode == "error" && throw(ArgumentError(LazyString("Layer with ", T, " parameters got ",
