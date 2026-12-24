@@ -2,10 +2,13 @@ module FluxCUDAExt
 
 using CUDA: CUDA, CuArray
 using ChainRulesCore: ChainRulesCore, AbstractZero, NoTangent, unthunk
-using Flux: BFloat16
+using Flux: Flux, BFloat16
 using Flux.Losses: _check_label_shape, _throw_invalid_labels, _islabels, _upcast, _upcasttype, _downcast
 import Flux.Losses: _logitce
 using NNlib: within_gradient
+
+# `CUDA.used_memory` returns `missing` without a stream-ordered pool.
+Flux.Train._used_memory(::Type{<:Flux.CUDADevice}) = coalesce(CUDA.used_memory(), nothing)
 
 const LogitCEFloat = Union{Float16,BFloat16,Float32,Float64}
 const LOGITCE_MAX_THREADS = 512
