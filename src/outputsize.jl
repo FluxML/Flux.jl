@@ -34,6 +34,13 @@ for f in [:copy, :zero, :one, :oneunit,
   @eval Base.$f(::Nil) = nil
 end
 
+# These would also go through `float(x)`, and some of them recurse until a StackOverflowError
+for f in [:tanpi, :sind, :cosd, :tand, :secd, :cscd, :cotd, :deg2rad, :rad2deg, :angle]
+  @eval Base.$f(::Nil) = nil
+end
+# `floor`, `ceil`, `trunc` and `round` all call this method
+Base.round(::Nil, ::RoundingMode) = nil
+
 # The fallbacks `f(x::Real) = f(float(x))` don't work, since `float(nil)` is still `nil`, see #2588
 for f in [:erf, :erfc, :erfcx, :erfi, :erfinv, :erfcinv, :logerfc, :logerfcx, :dawson,
           :gamma, :loggamma, :digamma, :trigamma, :invdigamma,
@@ -42,9 +49,15 @@ for f in [:erf, :erfc, :erfcx, :erfi, :erfinv, :erfcinv, :logerfc, :logerfcx, :d
   @eval SpecialFunctions.$f(::Nil) = nil
 end
 
-for f in [:+, :-, :*, :/, :^, :mod, :div, :rem]
+for f in [:+, :-, :*, :/, :^, :mod, :div, :rem, :atan, :hypot, :fld, :cld]
   @eval Base.$f(::Nil, ::Nil) = nil
 end
+# `fld(x, y)` and `cld(x, y)` with a Nil and a number don't promote to two Nils
+for f in [:fld, :cld]
+  @eval Base.$f(::Nil, ::Real) = nil
+  @eval Base.$f(::Real, ::Nil) = nil
+end
+Base.fma(::Nil, ::Nil, ::Nil) = nil
 
 Base.:<(::Nil, ::Nil) = true
 Base.:<=(::Nil, ::Nil) = true
