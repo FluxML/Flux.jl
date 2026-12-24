@@ -50,7 +50,7 @@ julia> opt_state = Flux.setup(Adam(), tri); # `c` is not in the optimizer state
 
 The macro also adds methods to make using Flux with Enzyme easier.
 * `Duplicated(m::Layer)` allocates a copy for the gradient (initially zero).
-* This is made callable, `(m::Duplicated{<:Layer})(x...) = m.val(x...)`
+* This is made callable, `(m::Duplicated{<:Layer})(x...; kw...) = m.val(x...; kw...)`
 * Pretty printing for `show(io, mime, ::Duplicated{<:Layer})`
 
 """
@@ -134,11 +134,11 @@ function _macro_enzyme(type)
     $EnzymeCore.Duplicated(m::$type) = $EnzymeCore.Duplicated(m, $EnzymeCore.make_zero(m))
 
     # Make Duplicated{<:Layer} callable:
-    function (m::$EnzymeCore.Duplicated{<:$type})(xs...)
+    function (m::$EnzymeCore.Duplicated{<:$type})(xs...; kw...)
         Zygote.isderiving() && error("""`Duplicated(flux_model)` is only for use with Enzyme.jl.
             `Flux.gradient` should detect this, but calling `Zygote.gradient` directly on
             such a wrapped model is not supported.""")
-        m.val(xs...)
+        m.val(xs...; kw...)
     end
 
     # Not sure but this does prevent printing of 2nd copy:
