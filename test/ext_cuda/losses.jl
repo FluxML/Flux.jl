@@ -51,6 +51,13 @@ end
   @test loss(gpu(x), gpu(onehotbatch(y, 1:5))) ≈ loss(x, y)
   @test cpu(gradient(x -> loss(x, gpu(onehotbatch(y, 1:5))), gpu(x))[1]) ≈ gradient(x -> loss(x, y), x)[1]
   @test_throws ArgumentError loss(gpu(x), gpu([0; y[2:end]]))
+
+  xt = gpu(permutedims(x))
+  for wrapped in (xt', PermutedDimsArray(xt, (2, 1))), target in (gpu(y), gpu(onehotbatch(y, 1:5)))
+    @test loss(wrapped, target) ≈ loss(x, y)
+  end
+  @test cpu(gradient(xt -> loss(xt', gpu(onehotbatch(y, 1:5))), xt)[1]) ≈ gradient(x -> loss(x, y), x)[1]'
+
   test_gradients(loss, x, y, test_gpu=true, test_cpu=false, reference=AutoZygote(), compare=nothing)
 
   @testset "$lowprec" for lowprec in (f16, bf16)
@@ -99,13 +106,15 @@ end
   @test kldivergence(gpu(p), gpu(hot)) ≈ kldivergence(p, hot)
   @test cpu(gradient(x -> kldivergence(x, gpu(hot)), gpu(p))[1]) ≈
         gradient(x -> kldivergence(x, hot), p)[1]
+  @test cpu(gradient(x -> kldivergence(x, onehot(1, 1:2)), gpu(p[:, 1:1]))[1]) ≈
+        gradient(x -> kldivergence(x, onehot(1, 1:2)), p[:, 1:1])[1]
 
   q = Float32[0.6 0.4; 0.4 0.6]
   agg(v) = sum(abs2, v)
   @test kldivergence(gpu(p), gpu(q); dims=2, agg) ≈ kldivergence(p, q; dims=2, agg)
 end
 
-@testset "GPU: Dice and Tversky target edge cases" begin
+@testset "GPU: Dice and Tversky" begin
   pred = Float32[0.8 0.2; 0.3 0.7]
   targets = (Bool[1 0; 0 1], BitArray(Bool[1 0; 0 1]), onehotbatch([1, 2], 1:2))
   for target in targets
@@ -115,11 +124,10 @@ end
           gradient(x -> dice_coeff_loss(x, target), pred)[1]
   end
 
-  labels = Bool[1 0; 0 1]
-  @test dice_coeff_loss(0.5f0, gpu(labels)) ≈ dice_coeff_loss(0.5f0, labels)
-  @test dice_coeff_loss(gpu(pred), 1.0f0) ≈ dice_coeff_loss(pred, 1.0f0)
-  @test tversky_loss(0.5f0, gpu(labels)) ≈ tversky_loss(0.5f0, labels)
-  @test tversky_loss(gpu(pred), 1.0f0) ≈ tversky_loss(pred, 1.0f0)
+  target = Bool[1 0; 0 1]
+  for loss in OVERLAP_LOSSES
+    @test cpu(loss(gpu(pred), gpu(target); dims = 1, agg = identity)) ≈ loss(pred, target; dims = 1, agg = identity)
+  end
 end
 
 end #testset

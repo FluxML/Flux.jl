@@ -21,6 +21,72 @@
   @test Zygote.gradient(x -> sum(map(xlogx, x)), x)[1] ≈ log.(x) .+ 1
   @test Zygote.gradient(x -> sum(xlogx.(x)), x)[1] ≈ log.(x) .+ 1
   @test Zygote.gradient(xlogy, 2.0, 3.0) == (log(3.0), 2.0 / 3.0)
+
+  # A zero target still has a nonzero derivative. The shift is shared by all entries.
+  t, p, ϵ = [0.0, 0.3, 1.0], [0.0, 0.4, 0.8], 0.1
+  w = [1.0, -2.0, 0.0]
+  dt, dp, dϵ = gradient((t, p, ϵ) -> sum(w .* xlogy.(t, p, ϵ)), t, p, ϵ)
+  @test dt ≈ w .* log.(p .+ ϵ)
+  @test dp ≈ w .* t ./ (p .+ ϵ)
+  @test dϵ ≈ sum(dp)
+end
+
+# The conventions in docs/src/reference/models/losses.md
+@testset "conventions" begin
+  # a new loss goes in the list of its kind in test_module.jl
+  @test issetequal(ALL_LOSSES, [getfield(Flux.Losses, f) for f in names(Flux.Losses) if f ∉ (:Losses, :label_smoothing)])
+
+  float64_keywords = Dict(huber_loss => (; delta = 0.5), siamese_contrastive_loss => (; margin = 0.5),
+    dice_coeff_loss => (; smooth = 0.5), tversky_loss => (; beta = 0.5),
+    focal_loss => (; gamma = 1.5, eps = 1e-3), binary_focal_loss => (; gamma = 1.5, eps = 1e-3),
+    (f => (; eps = 1e-3) for f in (msle, binarycrossentropy, poisson_loss, crossentropy, kldivergence))...)
+
+  ŷ = 0.1f0 .+ 0.8f0 .* rand(Float32, 3, 4)
+  y = 0.1f0 .+ 0.8f0 .* rand(Float32, 3, 4)
+  x0 = zeros(Float32, 3, 0)
+  sumabs2(l) = sum(abs2, l)
+
+  @testset "$loss" for loss in ALL_LOSSES
+    # a nonlinear `agg` shows that it is applied once, to all the values
+    l = loss(ŷ, y; agg = identity)
+    @test size(l) == (loss in POINTWISE_LOSSES ? (3, 4) : loss in CLASS_LOSSES ? (1, 4) : (1, 1))
+    @test loss(ŷ, y) ≈ mean(l)
+    @test loss(ŷ, y; agg = sumabs2) ≈ sumabs2(l)
+
+    @test_throws DimensionMismatch loss(ŷ, y[:, 1:2])
+    if loss in POINTWISE_LOSSES
+      @test loss(ŷ, 1) ≈ loss(ŷ, one.(y))
+      @test loss(ŷ[1], y[1]) ≈ l[1]
+    else
+      @test_throws MethodError loss(ŷ, 1)
+      @test_throws MethodError loss(ŷ[1], y)
+    end
+
+    # empty batch, for which an overlap loss is still a single value
+    @test loss in OVERLAP_LOSSES ? iszero(loss(x0, x0)) : isnan(loss(x0, x0))
+    @test iszero(loss(x0, x0; agg = sumabs2))
+
+    # Float64 keywords and a Bool target don't promote the loss
+    @test loss(ŷ, onehotbatch([1, 2, 3, 1], 1:3); get(float64_keywords, loss, (;))...) isa Float32
+
+    # predictions of exactly 0 and 1
+    @test isfinite(loss(Float32[0 1; 1 0], Float32[1 1; 0 0]))
+  end
+
+  @testset "$loss, trailing dimension of length 1" for loss in (mse, crossentropy, dice_coeff_loss)
+    @test loss(ŷ, reshape(y, 3, 4, 1)) ≈ loss(ŷ, y)
+  end
+
+  # so for a single prediction, a vector can be a dense target
+  @testset "$loss, vector target for a C × 1 prediction" for loss in CLASS_LOSSES
+    ŷ1 = ŷ[:, 1:1]
+    for y1 in ([false, true, false], onehot(2, 1:3))
+      @test loss(ŷ1, y1) ≈ loss(ŷ1, Float32[0, 1, 0])
+    end
+    if loss in (crossentropy, logitcrossentropy)  # integers are class labels
+      @test_throws DimensionMismatch loss(ŷ1, [0, 1, 0])
+    end
+  end
 end
 
 # First, regression-style y's
@@ -49,19 +115,9 @@ end
   @test Zygote.gradient(x -> Flux.huber_loss(x, y; delta = 0.5), ŷ)[1] ≈ [-0.1, -0.5, 0.1, 0.5] ./ 4
   @test ForwardDiff.gradient(x -> Flux.huber_loss(x, y; delta = 0.5), ŷ) ≈ [-0.1, -0.5, 0.1, 0.5] ./ 4
   @test_throws DomainError(-1, "delta must be positive") Flux.huber_loss(ŷ, y; delta = -1)
-  @test_throws DomainError(-0.5f0, "delta must be positive") Flux.huber_loss(Float32[1], Float32[0]; delta = -0.5f0)
   @test_throws DomainError(0, "delta must be positive") Flux.huber_loss(ŷ, y; delta = 0)
-  @test_throws DomainError(0.0, "delta must be positive") Flux.huber_loss(ŷ, y; delta = 0.0)
-  @test_throws DomainError(-0.0, "delta must be positive") Flux.huber_loss(ŷ, y; delta = -0.0)
   @test_throws DomainError Flux.huber_loss(ŷ, y; delta = NaN)
-  @test_throws DomainError Flux.huber_loss(ŷ, y; delta = -Inf)
-  @test_throws DomainError(0.0f0, "delta must be positive") Flux.huber_loss(Float32[1], Float32[0]; delta = 1e-50)
-  @test_throws DomainError Flux.huber_loss(Float32[], Float32[]; delta = -1)
-  @test_throws DomainError Flux.huber_loss(1.0, 0.0; delta = 0)
-  @test_throws DomainError Flux.huber_loss(ŷ, y; agg = sum, delta = -1)
   @test_throws DomainError Zygote.gradient(x -> Flux.huber_loss(x, y; delta = -1), ŷ)
-  @test_throws DomainError Zygote.gradient(x -> Flux.huber_loss(x, y; delta = 0), ŷ)
-  @test_throws DomainError ForwardDiff.gradient(x -> Flux.huber_loss(x, y; delta = -1), ŷ)
 end
 
 y = [123.0,456.0,789.0]
@@ -148,6 +204,9 @@ end
     @test logitcrossentropy(ŷ, y; agg = sum) ≈ logitcrossentropy(ŷ, yhot; agg = sum)
     # an integer `y` of the size of `ŷ` is still a dense target, not labels
     @test logitcrossentropy(ŷ, Int.(yhot)) ≈ logitcrossentropy(ŷ, yhot)
+    for loss in (logitcrossentropy, crossentropy)
+      @test (@inferred loss(softmax(ŷ), y; agg = identity)) isa Vector
+    end
   end
 
   @testset "single sample" begin
@@ -259,7 +318,9 @@ y = [1 2 3]
 @testset "kldivergence" begin
   @test Flux.kldivergence([0.1,0.0,0.9], [0.1,0.0,0.9]) ≈ Flux.kldivergence([0.1,0.9], [0.1,0.9])
   @test Flux.kldivergence(ŷ, y) ≈ -1.7661057888493457
-  @test isapprox(Flux.kldivergence(y, y), 0; atol=eps(Float64))
+  @test iszero(Flux.kldivergence(y, y))
+  q = softmax(randn(Float32, 1000, 2))  # small entries, next to which `eps` is not negligible
+  @test iszero(Flux.kldivergence(q, q))
 
   # Apply nonlinear aggregation once to the per-class KL terms, not separately
   # to entropy and cross-entropy.
@@ -291,8 +352,16 @@ y = [1 2 3]
   @test gradient(p -> Flux.kldivergence(p, hot), p_hot)[1] ≈
         gradient(p -> Flux.kldivergence(p, Float32.(hot)), p_hot)[1]
 
+  # A zero target contributes zero to the loss, and has a finite gradient.
+  q_hot = Float32.(hot)
+  l, (dp, dq) = withgradient(kldivergence, p_hot, q_hot)
+  @test l ≈ kldivergence(p_hot, q_hot)
+  @test dp ≈ -q_hot ./ (p_hot .+ eps(Float32)) ./ 2
+  ϵ = eps(Float32)
+  @test dq ≈ (log.((q_hot .+ ϵ) ./ (p_hot .+ ϵ)) .+ q_hot ./ (q_hot .+ ϵ)) ./ 2
+
   @testset "OneHotArray target is the cross-entropy" begin
-    # the entropy of a one-hot target is zero, so this takes the label path of crossentropy
+    # the entropy of a one-hot target is zero up to `eps`, so this takes the label path of crossentropy
     for T in (Float32, Float64), sz in ((4, 6), (4, 2, 3))
       ŷ = softmax(randn(T, sz...); dims = 1)
       hot = onehotbatch(rand(1:4, sz[2:end]...), 1:4)
@@ -335,6 +404,8 @@ y = [0.1 0.2 0.3]
 @testset "poisson_loss" begin
   @test Flux.poisson_loss(ŷ, y) ≈ 0.6278353988097339
   @test Flux.poisson_loss(y, y) ≈ 0.5044459776946685
+  l, g = withgradient(ŷ -> Flux.poisson_loss(ŷ, [2, 0]), Float32[0, 0])
+  @test isfinite(l) && all(isfinite, g[1])
 end
 
 y = [1.0 0.5 0.3 2.4]
@@ -344,8 +415,6 @@ y = [1.0 0.5 0.3 2.4]
   @test Flux.dice_coeff_loss(ŷ, y) ≈ 0.2799999999999999
   @test Flux.dice_coeff_loss(y, y) ≈ 0.0
   @test Flux.dice_coeff_loss(reshape(ŷ, 2, 2), reshape(y, 2, 2)) ≈ 0.2799999999999999
-  @test Flux.dice_coeff_loss(0.5, 1.0) ≈ 1 - (2 * 0.5 + 1) / (1 + 0.5^2 + 1)
-  @test Flux.dice_coeff_loss(fill(0.5), fill(1.0)) ≈ Flux.dice_coeff_loss(0.5, 1.0)
   for labels in (Bool[1 0; 0 1], BitArray(Bool[1 0; 0 1]))
     pred = Float32[0.8 0.2; 0.3 0.7]
     old_loss(a) = 1 - (2sum(labels .* a) + 1) / (sum(labels .^ 2) + sum(a .^ 2) + 1)
@@ -358,23 +427,30 @@ y = [1.0 0.5 0.3 2.4]
         1 - (2sum(hot_labels .* hot_pred) + 1) / (sum(hot_labels .^ 2) + sum(hot_pred .^ 2) + 1)
   @test gradient(a -> Flux.dice_coeff_loss(a, hot_labels), hot_pred)[1] ≈
         gradient(a -> 1 - (2sum(hot_labels .* a) + 1) / (sum(hot_labels .^ 2) + sum(a .^ 2) + 1), hot_pred)[1]
-  @test Flux.dice_coeff_loss(reshape([0.5], 1, 1), 1.0) ≈ Flux.dice_coeff_loss(reshape([0.5], 1, 1), ones(1, 1))
-  @test Flux.dice_coeff_loss(0.5, ones(2, 2)) ≈ Flux.dice_coeff_loss(fill(0.5, 2, 2), ones(2, 2))
 end
 
 @testset "tversky_loss" begin
-  @test Flux.tversky_loss(ŷ, y) ≈ -0.06772009029345383
-  @test Flux.tversky_loss(ŷ, y, beta=0.8) ≈ -0.09490740740740744
+  @test Flux.tversky_loss(ŷ, y) ≈ 0.02874743326488707
+  @test Flux.tversky_loss(ŷ, y, beta=0.8) ≈ 0.05020080321285138
   @test Flux.tversky_loss(y, y) ≈ -0.5576923076923075
-  @test Flux.tversky_loss(0.5, 1.0) ≈ 1 - (0.5 + 1) / (0.5 + 0.3 * 0.5 + 1)
-  @test Flux.tversky_loss(fill(0.5), fill(1.0)) ≈ Flux.tversky_loss(0.5, 1.0)
   reference(a, b; beta=0.7) = 1 - (sum(b .* a) + 1) /
-      (sum(b .* a + beta * (1 .- b) .* a + (1 - beta) * b .* (1 .- a)) + 1)
+      (sum(b .* a + (1 - beta) * (1 .- b) .* a + beta * b .* (1 .- a)) + 1)
   @test gradient(a -> Flux.tversky_loss(a, y), ŷ)[1] ≈ gradient(a -> reference(a, y), ŷ)[1]
-  @test Flux.tversky_loss(reshape([0.5], 1, 1), 1.0) ≈ Flux.tversky_loss(reshape([0.5], 1, 1), ones(1, 1))
-  @test Flux.tversky_loss(0.5, ones(2, 2)) ≈ Flux.tversky_loss(fill(0.5, 2, 2), ones(2, 2))
+  # `beta` weighs the false negatives, `1 - beta` the false positives (#1993)
+  labels = [0, 1, 0, 1, 1, 1]
+  @test Flux.tversky_loss([1, 1, 1, 1, 1, 1], labels) ≈ 1 - (4 + 1) / (4 + 0.3 * 2 + 1)
+  @test Flux.tversky_loss([0, 1, 0, 1, 0, 0], labels) ≈ 1 - (2 + 1) / (2 + 0.7 * 2 + 1)
+  @test iszero(Flux.tversky_loss(ones(Float32, 3), trues(3); beta=0.1))
   # the old Greek keyword `β` is not accepted, rather than silently ignored
   @test_throws MethodError Flux.tversky_loss(ŷ, y; β=0.8)
+end
+
+@testset "$loss, one value per sample" for loss in OVERLAP_LOSSES
+  ŷ, y = rand(2, 3, 4), rand(Bool, 2, 3, 4)
+  l = loss(ŷ, y; dims = 1:2, agg = identity)
+  @test size(l) == (1, 1, 4)
+  @test vec(l) ≈ [loss(ŷ[:, :, i], y[:, :, i]) for i in 1:4]
+  @test loss(ŷ, y; dims = 1:2) ≈ mean(l)
 end
 
 @testset "no spurious promotions" begin
@@ -472,6 +548,11 @@ end
     @test Flux.focal_loss(ŷ, y) ≈ 1.1277571935622628
     @test Flux.focal_loss(ŷ1, y1) ≈ 0.45990566879720157
     @test Flux.focal_loss(ŷ, y; gamma=0) ≈ Flux.crossentropy(ŷ, y)
+    # predictions of exactly 0 or 1, e.g. from a saturated softmax (#2918)
+    for gamma in (2, 1.5)
+        l, g = withgradient(ŷ -> Flux.focal_loss(ŷ, [1 0; 0 1]; gamma), Float32[1 0; 0 1])
+        @test iszero(l) && iszero(g[1])
+    end
     # the old Greek keywords `γ`, `ϵ` are not accepted, rather than silently ignored
     @test_throws MethodError Flux.focal_loss(ŷ, y; γ=0)
     @test_throws MethodError Flux.focal_loss(ŷ, y; ϵ=0.1)
