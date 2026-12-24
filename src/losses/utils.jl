@@ -80,14 +80,14 @@ _check_sizes(ŷ, y) = nothing  # a number broadcasts in the pointwise losses, e
 ChainRulesCore.@non_differentiable _check_sizes(ŷ::Any, y::Any)
 
 # Whether `y` holds class labels for `ŷ` along `dims` rather than having the size of `ŷ`: an
-# integer array with dimension `dims` dropped, or a one-hot array along `dims == 1`.
+# integer array with dimension `dims` dropped, or a one-hot array along `dims == 1`. For integers
+# this depends only on the types, for the loss to be inferred. A `Bool` is never a label, so that
+# a `Bool` vector is a dense target for a `C × 1` matrix `ŷ`.
 _islabels(ŷ, y, dims) = false
-_islabels(ŷ::AbstractArray, y::AbstractArray{<:Integer}, dims::Integer) = _has_label_size(ŷ, y)
+_islabels(ŷ::AbstractArray, y::AbstractArray{<:Integer}, dims::Integer) = ndims(y) == ndims(ŷ) - 1
+_islabels(ŷ::AbstractArray, y::AbstractArray{Bool}, dims::Integer) = false
 _islabels(ŷ::AbstractArray, y::OneHotArray, dims::Integer) =
   dims == 1 && ndims(y) > 1 && size(y) == size(ŷ)
-
-# A vector `y` of length `C` is a dense target for a `C × 1` matrix `ŷ`.
-_has_label_size(ŷ, y) = ndims(y) == ndims(ŷ) - 1 && !_same_size(size(ŷ), size(y))
 
 # The entries `ŷ[.., y, ..]` picked along `dims` by the class labels `y`, with the size of `y`, or
 # for a one-hot `y` the size of `ŷ` with `dims` reduced to 1, as when `y` is a dense array.

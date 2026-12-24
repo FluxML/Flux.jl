@@ -77,11 +77,14 @@ end
     @test loss(ŷ, reshape(y, 3, 4, 1)) ≈ loss(ŷ, y)
   end
 
-  # so for a single prediction, a vector of integers can be a dense target, not class labels
+  # so for a single prediction, a vector can be a dense target
   @testset "$loss, vector target for a C × 1 prediction" for loss in CLASS_LOSSES
     ŷ1 = ŷ[:, 1:1]
-    for y1 in ([0, 1, 0], [false, true, false], onehot(2, 1:3))
+    for y1 in ([false, true, false], onehot(2, 1:3))
       @test loss(ŷ1, y1) ≈ loss(ŷ1, Float32[0, 1, 0])
+    end
+    if loss in (crossentropy, logitcrossentropy)  # integers are class labels
+      @test_throws DimensionMismatch loss(ŷ1, [0, 1, 0])
     end
   end
 end
@@ -201,6 +204,9 @@ end
     @test logitcrossentropy(ŷ, y; agg = sum) ≈ logitcrossentropy(ŷ, yhot; agg = sum)
     # an integer `y` of the size of `ŷ` is still a dense target, not labels
     @test logitcrossentropy(ŷ, Int.(yhot)) ≈ logitcrossentropy(ŷ, yhot)
+    for loss in (logitcrossentropy, crossentropy)
+      @test (@inferred loss(softmax(ŷ), y; agg = identity)) isa Vector
+    end
   end
 
   @testset "single sample" begin

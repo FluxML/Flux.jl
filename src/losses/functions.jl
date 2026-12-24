@@ -205,6 +205,7 @@ The loss is then `agg(-log.(ŷ[y] .+ ϵ))`, where `ŷ[y]` are the entries of `
 by the labels, which `agg = identity` returns with the size of `y`.
 This gives the same loss as the one-hot encoding of `y`, without building it.
 For a single sample, i.e. a vector `ŷ`, the label is a 0-dimensional array such as `fill(2)`.
+An array of `Bool`s is never read as labels, but as a target with the size of `ŷ`.
 
 Use [`label_smoothing`](@ref) to smooth the true labels as preprocessing before
 computing the loss.

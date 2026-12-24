@@ -210,8 +210,8 @@ Flux._loadscalar(dst::Reactant.ConcretePJRTNumber{T}, src::Number) where {T} =
 # A traced integer array has eltype `TracedRNumber{<:Integer}`, so it needs its own method to be
 # recognised as class labels. Its values are unknown at trace time and can't be checked: an
 # out-of-range label silently picks a neighbouring entry.
-Flux.Losses._islabels(ŷ::AbstractArray, y::Reactant.AnyTracedRArray{<:Integer}, dims::Integer) =
-    Flux.Losses._has_label_size(ŷ, y)
+Flux.Losses._islabels(ŷ::AbstractArray, y::Reactant.AnyTracedRArray{T}, dims::Integer) where {T <: Integer} =
+    T !== Bool && ndims(y) == ndims(ŷ) - 1
 Flux.Losses._check_label_values(::Reactant.AnyTracedRArray, C) = nothing
 # Reactant's `NNlib.gather` rejects the lazy `vec` of a traced array; indexing traces to the same
 # `stablehlo.gather`.
