@@ -101,13 +101,13 @@ model_state = Flux.state(model)
 jldsave("checkpoint_epoch=42.jld2"; model_state, opt_state)
 ```
 
-## [Loading existing BSON files](@id Saving-Models-as-Julia-Structs)
+## [Converting existing BSON files](@id Saving-Models-as-Julia-Structs)
 
-Older `.bson` files can store a whole model as a Julia struct. Install `BSON` with `] add BSON` and load any custom layer definitions used by the saved model. This example reads a model stored under the key `model`.
+[BSON.jl](https://github.com/JuliaIO/BSON.jl) is no longer maintained, so don't use it for new files. If you have an older `.bson` file that stores a whole model as a Julia struct, load it once and save its state with JLD2. Any custom layer definitions used by the saved model must be available. This example reads a model stored under the key `model`:
 
 ```julia
-using Flux, BSON
+using Flux, BSON, JLD2
 
-BSON.@load "mymodel.bson" model
+model = BSON.load("mymodel.bson")[:model]
+jldsave("mymodel.jld2"; model_state = Flux.state(model))
 ```
-
