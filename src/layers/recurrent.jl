@@ -1,15 +1,3 @@
-function scan(cell, x, state)
-  xs = eachslice(x, dims = 2)
-  # the first step is peeled off to give `y` a concrete element type
-  yt, state = cell(first(xs), state)
-  y = [yt]
-  for x_t in Iterators.drop(xs, 1)
-    yt, state = cell(x_t, state)
-    y = vcat(y, [yt])
-  end
-  return stack(y, dims = 2), state
-end
-
 # Like `chunk(x, n; dims = 1)` but type stable (JuliaML/MLUtils.jl#260), returning a tuple of views.
 function _chunk1(x::AbstractArray{T,N}, ::Val{n}) where {T,N,n}
   k = size(x, 1) ÷ n
@@ -98,11 +86,11 @@ end
 _recurrence_initialstates(cell, x) = initialstates(cell)
 
 function (rnn::Recurrence{false})(x::AbstractArray, state)
-  first(scan(rnn.cell, x, state))
+  first(NNlib.scan(rnn.cell, x, state; dims = 2))
 end
 
 function (rnn::Recurrence{true})(x::AbstractArray, state)
-  scan(rnn.cell, x, state)
+  NNlib.scan(rnn.cell, x, state; dims = 2)
 end
 
 function Functors.functor(::Type{<:Recurrence{S}}, rnn) where {S}
@@ -327,14 +315,14 @@ function (rnn::RNN{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
   # [x] = [in, L] or [in, L, B]
   # [h] = [out] or [out, B]
-  return first(scan(rnn.cell, x, h))
+  return first(NNlib.scan(rnn.cell, x, h; dims = 2))
 end
 
 function (rnn::RNN{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
   # [x] = [in, L] or [in, L, B]
   # [h] = [out] or [out, B]
-  return scan(rnn.cell, x, h)
+  return NNlib.scan(rnn.cell, x, h; dims = 2)
 end
 
 function Functors.functor(rnn::RNN{S}) where {S}
@@ -546,12 +534,12 @@ end
 
 function (lstm::LSTM{false})(x::AbstractArray, state0)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(scan(lstm.cell, x, state0))
+  return first(NNlib.scan(lstm.cell, x, state0; dims = 2))
 end
 
 function (lstm::LSTM{true})(x::AbstractArray, state0)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return scan(lstm.cell, x, state0)
+  return NNlib.scan(lstm.cell, x, state0; dims = 2)
 end
 
 function Functors.functor(lstm::LSTM{S}) where {S}
@@ -740,12 +728,12 @@ end
 
 function (gru::GRU{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(scan(gru.cell, x, h))
+  return first(NNlib.scan(gru.cell, x, h; dims = 2))
 end
 
 function (gru::GRU{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return scan(gru.cell, x, h)
+  return NNlib.scan(gru.cell, x, h; dims = 2)
 end
 
 function Functors.functor(gru::GRU{S}) where {S}
@@ -938,12 +926,12 @@ end
 
 function (gru::GRUv3{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(scan(gru.cell, x, h))
+  return first(NNlib.scan(gru.cell, x, h; dims = 2))
 end
 
 function (gru::GRUv3{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return scan(gru.cell, x, h)
+  return NNlib.scan(gru.cell, x, h; dims = 2)
 end
 
 function Functors.functor(gru::GRUv3{S}) where {S}
