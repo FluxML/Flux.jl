@@ -1,4 +1,3 @@
-using BSON: BSON
 using FiniteDifferences: FiniteDifferences
 using Flux
 using Flux: OneHotArray, OneHotMatrix, OneHotVector,

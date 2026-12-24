@@ -39,13 +39,6 @@ function loadmodel!(dst::CrossCor, src::NamedTuple{(:σ, :weight, :bias, :stride
   loadmodel!(dst, new_src; kw...)
 end
 
-# Whole layers saved up to 0.16.16, as structs: their type has no parameter for `pad_mode`, and
-# up to 0.16.11 they have no such field. Used by FluxBSONExt.
-_restore_layer(::Type{<:Conv}, fields) =
-  length(fields) == 7 ? Conv(fields..., :zeros) : Conv(fields...)
-_restore_layer(::Type{<:CrossCor}, fields) =
-  length(fields) == 6 ? CrossCor(fields..., :zeros) : CrossCor(fields...)
-
 function get_device(; verbose::Bool=false)
   Base.depwarn("get_device() is deprecated. Use `gpu_device()` instead.", :get_device)
   return MLDataDevices.gpu_device()

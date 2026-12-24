@@ -35,7 +35,6 @@ Zygote = "e88e6eb3-aa80-5325-afca-941959d7151f"
 
 [weakdeps]
 AMDGPU = "21141c5a-9bdb-4563-92ae-f87d6854732e"
-BSON = "fbb218c0-5317-5bc6-957e-2ee96dd4b1f0"
 CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 FiniteDifferences = "26cc04aa-876d-5657-8c51-4c34ba976000"
@@ -47,7 +46,6 @@ Reactant = "3c362404-f566-11ee-1572-e11a4b42c853"
 
 [extensions]
 FluxAMDGPUExt = "AMDGPU"
-FluxBSONExt = "BSON"
 FluxCUDAExt = "CUDA"
 FluxEnzymeExt = "Enzyme"
 FluxFiniteDifferencesExt = "FiniteDifferences"
@@ -62,7 +60,6 @@ ADTypes = "1"
 AMDGPU = "1, 2"
 Adapt = "4"
 BFloat16s = "0.5, 0.6"
-BSON = "0.3.9"
 CUDA = "5, 6"
 ChainRulesCore = "1.26.4"
 Compat = "4.10.0"

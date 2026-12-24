@@ -264,18 +264,6 @@ end
   end
 end
 
-# The fixtures were saved with the Flux version in their name. The layers have `pad_mode=:circular`
-# in the second one, except for the first layer.
-@testset "whole models saved with Flux $version (#2926)" for (version, mode) in ("0.16.11" => :zeros, "0.16.16" => :circular)
-  saved = BSON.load(joinpath(@__DIR__, "fixtures", "conv_v$version.bson"), @__MODULE__)
-  model, x, y = saved[:model], saved[:x], saved[:y]
-  @test model(x) ≈ y
-  @test model[1] isa Conv{2, 4, typeof(relu), Array{Float32, 4}, Vector{Float32}, :zeros}
-  @test model[2].layers[1].pad_mode === model[3].pad_mode === mode
-  @test gradient(m -> sum(m(x)), model)[1].layers[1].weight isa Array{Float32, 4}
-  @test isconcretetype(typeof(fmap(identity, model).layers))
-end
-
 @testset "loadmodel! of an optimiser state" begin
   loss(m, x, y) = Flux.mse(m(x), y)
   model0 = Chain(Dense(2 => 3, tanh), Dense(3 => 1))
