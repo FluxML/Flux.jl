@@ -6,11 +6,6 @@
 get!(ENV, "XLA_REACTANT_GPU_MEM_FRACTION", "0.9")
 get!(ENV, "TF_CPP_MIN_LOG_LEVEL", "1")
 
-# Before Flux: CondaPkg resolves the Python environment when PythonCall loads, capping libstdc++ at
-# Julia's, which Julia 1.13 fails to detect once CompilerSupportLibraries_jll is loaded
-# (JuliaLang/julia#63967). Without the cap, the environment re-resolves whenever the load order changes.
-using PythonCall
-
 include("training.jl")   # the model, data, HellaSwag and training loop, shared with ../flux-cuda
 
 using Reactant

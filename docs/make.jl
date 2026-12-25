@@ -1,10 +1,8 @@
 using Documenter
 using Flux, NNlib, Functors, MLUtils, Optimisers,
-      OneHotArrays, Zygote, ChainRulesCore, Plots, MLDatasets, Statistics, 
-      DataFrames, JLD2, MLDataDevices, MLCore, Mooncake
+      OneHotArrays, Zygote, ChainRulesCore, Statistics,
+      JLD2, MLDataDevices, MLCore, Mooncake
 using MLCore: numobs, getobs, getobs!
-
-ENV["DATADEPS_ALWAYS_ACCEPT"] = true
 
 DocMeta.setdocmeta!(Flux, :DocTestSetup, :(using Flux); recursive = true)
 

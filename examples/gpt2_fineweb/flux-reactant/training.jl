@@ -1,5 +1,5 @@
 # The training loop, independent of the device: `train.jl` runs it with Reactant, and
-# ../flux-cuda/train.jl with CUDA.jl. Load PythonCall before including this file (see train.jl).
+# ../flux-cuda/train.jl with CUDA.jl.
 
 using Printf, Random, Statistics
 using ArgParse
