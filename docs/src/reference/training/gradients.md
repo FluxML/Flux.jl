@@ -19,8 +19,9 @@ Flux.withgradient(f, adtype::AbstractADType, args::Any...)
 
 ## [Automatic Differentiation using Zygote.jl](@id autodiff-zygote)
 
-The default AD backend in Flux is Zygote. Besides  gradient calculation, Zygote also supports
-higher-order derivatives, Jacobians, Hessians, and pullbacks.
+The default AD backend in Flux is Zygote. Besides gradient calculation, Zygote also supports
+higher-order derivatives, Jacobians, Hessians, pullbacks, and products of a Jacobian or a Hessian
+with a vector.
 
 ```@docs
 Zygote.jacobian(f, args...)
@@ -28,6 +29,9 @@ Zygote.withjacobian(f, args...)
 Zygote.hessian
 Zygote.hessian_reverse
 Zygote.diaghessian
+Zygote.hvp
+Zygote.jvp
+Zygote.vjp
 Zygote.pullback
 ```
 
@@ -142,4 +146,7 @@ Enzyme.jl has [its own extensive documentation](https://enzymead.github.io/Enzym
 ## Second-order AD
 
 If you calculate a gradient within the loss function, then training will involve 2nd derivatives.
-While this is in principle supported by Zygote.jl, there are many bugs, and Enzyme.jl is probably a better choice.
+Zygote.jl supports this if the loss calls `Zygote.gradient`, as `Flux.gradient` throws an error there.
+The first call can take long to compile, and some functions still fail, in particular those with an
+early `return`, such as [`Flux.crossentropy`](@ref Flux.Losses.crossentropy)
+([Zygote.jl#1531](https://github.com/FluxML/Zygote.jl/issues/1531)). Enzyme.jl is an alternative.

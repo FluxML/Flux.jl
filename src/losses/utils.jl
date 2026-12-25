@@ -94,9 +94,9 @@ _islabels(ŷ::AbstractArray, y::OneHotArray, dims::Integer) =
 _gather_labels(ŷ::AbstractArray, y::AbstractArray, dims::Integer) =
   _gather(ŷ, _label_indices(ŷ, y, dims))
 
-# `x[idx]` for linear indices `idx`. Unlike that of `getindex`, the gradient of `NNlib.gather` stays
-# on the GPU. `_label_indices` checked the labels, so `gather` skips its own check, which on a GPU
-# waits for the result. Overloaded for traced arrays in FluxReactantExt.
+# `x[idx]` for linear indices `idx`. `_label_indices` checked the labels, so `NNlib.gather` skips the
+# bounds check, unlike `getindex`: on a GPU it waits for the result. Overloaded for traced arrays in
+# FluxReactantExt.
 _gather(x::AbstractArray, idx::AbstractArray) = NNlib.gather(vec(_unwrap(x)), idx; checkbounds = false)
 
 # Copy a wrapped GPU array, e.g. an adjoint: `gather` would index its `vec` one element at a time.

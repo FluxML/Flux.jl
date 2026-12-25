@@ -77,12 +77,9 @@ function msle(ŷ, y; agg = mean, eps::Real = epseltype(ŷ))
   agg((log.((ŷ .+ ϵ) ./ (y .+ ϵ))) .^2 )
 end
 
-function _huber_metric(abs_error, δ)
-    #TODO: remove ignore_derivatives when Zygote can handle this function with CuArrays
-    temp = Zygote.ignore_derivatives(abs_error .<  δ)
-    x = ofeltype(abs_error, 0.5)
-    ((abs_error * abs_error) * temp) * x + δ * (abs_error - x * δ) * (1 - temp)
-end
+# Inlined, so that its gradient vectorizes on the CPU.
+@inline _huber_metric(abs_error, δ) =
+    ifelse(abs_error < δ, abs_error * abs_error / 2, δ * (abs_error - δ / 2))
 
 """
     huber_loss(ŷ, y; delta = 1, agg = mean)
@@ -468,11 +465,8 @@ function kldivergence(ŷ::AbstractArray, y::AbstractArray; dims = 1, agg = mean
   ϵ = ofeltype(ŷ, eps)
   # A one-hot target has the single term log((1 + ϵ) / (ŷ + ϵ)), so use the label path of crossentropy
   y isa OneHotArray && dims == 1 && return agg(log1p(ϵ) .+ crossentropy(ŷ, y; agg = identity, eps))
-  agg(_sum_ylogy(y, ϵ, dims) .- sum(xlogy.(y, ŷ, ϵ); dims = dims))
+  agg(sum(xlogy.(y, y, ϵ); dims = dims) .- sum(xlogy.(y, ŷ, ϵ); dims = dims))
 end
-
-# Kept apart: Zygote skips the gradient of a constant `y` used twice in a function, but not three times.
-_sum_ylogy(y, ϵ, dims) = sum(xlogy.(y, y, ϵ); dims = dims)
 
 """
     poisson_loss(ŷ, y; agg = mean, eps = eps(eltype(ŷ)))
