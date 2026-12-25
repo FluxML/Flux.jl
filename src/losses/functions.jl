@@ -77,8 +77,7 @@ function msle(ŷ, y; agg = mean, eps::Real = epseltype(ŷ))
   agg((log.((ŷ .+ ϵ) ./ (y .+ ϵ))) .^2 )
 end
 
-# Inlined, so that its gradient vectorizes on the CPU.
-@inline _huber_metric(abs_error, δ) =
+_huber_metric(abs_error, δ) =
     ifelse(abs_error < δ, abs_error * abs_error / 2, δ * (abs_error - δ / 2))
 
 """
