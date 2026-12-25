@@ -37,22 +37,17 @@ apply_pad(::Val{:replicate}, pad, x::AbstractArray) = _apply_pad(pad_repeat, pad
 apply_pad(::Val{:symmetric}, pad, x::AbstractArray) = _apply_pad(pad_symmetric, pad, x)
 
 function _apply_pad(padfun, pad, x::AbstractArray)
-  dims = _pad_dims(x)
+  dims = ntuple(identity, Val(ndims(x) - 2))
   return padfun(x, _expand_pad(pad, dims); dims)
 end
 
 # Expand an `N`-tuple of symmetric per-dimension padding `(p1, …, pN)` to the
 # `2N`-tuple `(p1, p1, …, pN, pN)` expected by NNlib's `pad_*` functions.
-_expand_pad(pad::NTuple{1, Integer}, ::Int) = (pad[1], pad[1])
 _expand_pad(pad::NTuple{N, Integer}, ::NTuple{N, Int}) where {N} = _double_tuple(pad)
 _expand_pad(pad::Tuple, _) = pad
 _double_tuple(::Tuple{}) = ()
 _double_tuple(t::Tuple) = (first(t), first(t), _double_tuple(Base.tail(t))...)
 ChainRulesCore.@non_differentiable _expand_pad(::Any, ::Any)
-
-# NNlib's `NTuple{2,Int}` pad methods (single spatial dim) take `dims::Int`,
-# while the multi-dim methods take a tuple of dims.
-_pad_dims(x::AbstractArray) = ndims(x) == 3 ? 1 : ntuple(identity, ndims(x) - 2)
 
 # Padding handed to the convolution kernel: the stored amount for `:zeros`,
 # and none otherwise (the input has already been padded by `apply_pad`).
