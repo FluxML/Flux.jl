@@ -11,19 +11,26 @@
 # validation accuracy while training, save the model, and evaluate the held-out
 # test set once at the end.
 
-using Flux, MLDatasets, JLD2, Random, Plots
+using Flux, HuggingFaceDatasets, JLD2, Random, Plots
 
 # ## Load and inspect the images
 
-# Each image is 28 × 28 pixels. The dataset stores observations in the last
+# [HuggingFaceDatasets.jl](https://github.com/JuliaGenAI/HuggingFaceDatasets.jl)
+# downloads the images from the Hugging Face Hub, and the same code loads most
+# other datasets there. It runs the Python `datasets` library, which it installs
+# in this tutorial's environment the first time you load it.
+
+# Each image is 28 × 28 pixels, with values from 0 to 255 that we scale to
+# between 0 and 1. The dataset stores observations in the last
 # dimension, so a batch of images starts as `(height, width, batch)`. A
 # convolution expects `(height, width, channels, batch)`; we add the singleton
 # grayscale channel when preparing each split below.
 
-ENV["DATADEPS_ALWAYS_ACCEPT"] = "true"
 Random.seed!(2860)
-train_images, train_labels = FashionMNIST(:train)[:]
-test_images, test_labels = FashionMNIST(:test)[:]
+dataset = load_dataset("zalando-datasets/fashion_mnist").with_format("julia")
+train_split, test_split = dataset["train"][:], dataset["test"][:]
+train_images, train_labels = train_split["image"] ./ 255f0, train_split["label"]
+test_images, test_labels = test_split["image"] ./ 255f0, test_split["label"]
 
 @assert size(train_images)[1:2] == (28, 28)
 @assert size(test_images)[1:2] == (28, 28)
