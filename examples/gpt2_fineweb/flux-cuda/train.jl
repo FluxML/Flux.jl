@@ -2,8 +2,6 @@
 # The model, data, HellaSwag evaluation and training loop are those of the Reactant version in
 # ../flux-reactant, which this script includes.
 
-using PythonCall   # before Flux, see ../flux-reactant/train.jl
-
 include("../flux-reactant/training.jl")
 
 using CUDA, cuDNN

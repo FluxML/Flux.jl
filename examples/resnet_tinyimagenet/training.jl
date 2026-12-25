@@ -1,7 +1,7 @@
 # The model and the training loop, independent of the device: flux-cuda/train.jl runs them with
 # CUDA.jl, and flux-reactant/train.jl with Reactant.
 
-include("data.jl")   # the data pipeline; loads HuggingFaceDatasets before Flux, see there
+include("data.jl")   # the data pipeline
 
 using Printf, Random, Statistics
 using ArgParse

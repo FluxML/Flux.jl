@@ -1,9 +1,6 @@
 # The data pipeline, independent of the framework: flux-cuda/ and flux-reactant/ read it through
 # training.jl, and lux-reactant-nitro/ includes it directly.
 
-# Before Flux or Lux: CondaPkg resolves the Python environment when PythonCall loads, capping libstdc++
-# at Julia's, which Julia 1.13 fails to detect once CompilerSupportLibraries_jll is loaded
-# (JuliaLang/julia#63967). Without the cap, the environment re-resolves whenever the load order changes.
 using HuggingFaceDatasets
 
 # ImageNet per-channel mean/std (Tiny-ImageNet is an ImageNet subset), shaped for (W, H, C, N)
