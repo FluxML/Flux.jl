@@ -148,7 +148,10 @@ Several normalisation layers behave differently under training and inference (te
 
 The functions `Flux.trainmode!` and `Flux.testmode!` let you manually specify which behaviour you want. When called on a model, they will place all layers within the model into the specified mode.
 
+Inside your own layer, `Flux.isactive` tells you which behaviour a layer such as `Dropout` will have.
+
 ```@docs
 testmode!
 trainmode!
+Flux.isactive
 ```

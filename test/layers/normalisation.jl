@@ -76,6 +76,37 @@ evalwgrad(f, x...) = pullback(f, x...)[1]
   @test_throws Exception Dropout(0.5; active=:something_else)
 end
 
+@testset "isactive" begin
+  x = rand(Float32, 4, 4, 3, 2)
+  # whether the layer is active within gradient
+  isactive_grad(l) = only(gradient(a -> Flux.isactive(l, x) ? 2a : a, 1.0)) == 2
+
+  @testset "$(nameof(typeof(l)))" for l in (Dropout(0.5), AlphaDropout(0.5), BatchNorm(3),
+                                            InstanceNorm(3), GroupNorm(3, 1))
+    # automatic mode, the default
+    @test @inferred(Flux.isactive(l, x)) === false
+    @test isactive_grad(l)
+    # a mode set by hand is the same inside and outside gradient
+    trainmode!(l)
+    @test Flux.isactive(l, x) === true
+    @test isactive_grad(l)
+    testmode!(l)
+    @test Flux.isactive(l, x) === false
+    @test !isactive_grad(l)
+    testmode!(l, :auto)
+    @test Flux.isactive(l, x) === false
+    @test isactive_grad(l)
+  end
+
+  @testset "skip an inactive Dropout in attention" begin
+    q = rand(Float32, 4, 2, 5, 3)
+    att(d, q) = NNlib.scaled_dot_product_attention(q, q, q; fdrop = Flux.isactive(d, q) ? d : identity)
+    d = Dropout(1)  # drops everything when active
+    @test att(d, q) == NNlib.scaled_dot_product_attention(q, q, q)
+    @test all(iszero, evalwgrad(q -> att(d, q), q))
+  end
+end
+
 @testset "AlphaDropout" begin
   @testset for rng_kwargs in ((), (; rng = MersenneTwister()))
     x = [1., 2., 3.]
