@@ -14,6 +14,16 @@ not because the operations are faster, but because the memory usage is halved.
 Which means allocations occur much faster.
 And you use less memory.
 
+`Dense` and the convolutional layers convert input of higher precision than their parameters, such as `Float64` input to a layer with `Float32` parameters, and print a warning the first time.
+To find where such input comes from, you can turn this warning into an error, which comes with a stack trace:
+
+```julia
+using Preferences, Flux
+set_preferences!(Flux, "precision_mismatch" => "error")  # or "warn", the default
+```
+
+This is saved in `LocalPreferences.toml` and takes effect after restarting Julia.
+
 ## Preserve inputs' types
 
 Not only should your activation and loss functions be [type-stable](https://docs.julialang.org/en/v1/manual/performance-tips/#Write-%22type-stable%22-functions-1),
