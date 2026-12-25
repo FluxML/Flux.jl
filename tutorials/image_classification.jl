@@ -27,7 +27,7 @@ using Flux, HuggingFaceDatasets, JLD2, Random, Plots
 # grayscale channel when preparing each split below.
 
 Random.seed!(2860)
-dataset = load_dataset("zalando-datasets/fashion_mnist").with_format("julia")
+dataset = load_dataset("zalando-datasets/fashion_mnist")
 train_split, test_split = dataset["train"][:], dataset["test"][:]
 train_images, train_labels = train_split["image"] ./ 255f0, train_split["label"]
 test_images, test_labels = test_split["image"] ./ 255f0, test_split["label"]
