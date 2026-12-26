@@ -389,6 +389,32 @@ end
   # https://github.com/FluxML/Flux.jl/issues/2086
   m = @autosize (3, 1) Chain(; c = Dense(_ => 2, sigmoid), b = BatchNorm(_, affine=false))
   @test randn(Float32, 3, 32) |> m |> size == (2, 32)
+
+  # DepthwiseConv (a function returning Conv) and function/callable layer constructors (#2939)
+  m = @autosize (10, 10, 3, 2) DepthwiseConv((3, 3), _ => 6)
+  @test m isa Conv
+  @test m.groups == 3
+  @test size(m.weight) == (3, 3, 1, 6)
+  @test randn(Float32, 10, 10, 3, 2) |> m |> size == (8, 8, 6, 2)
+
+  m = @autosize (10, 3, 2) DepthwiseConv((3,), _ => 2 * _)
+  @test m.groups == 3
+  @test size(m.weight) == (3, 1, 6)
+  @test randn(Float32, 10, 3, 2) |> m |> size == (8, 6, 2)
+
+  m = @autosize (10, 10, 3, 2) Chain(
+    Conv((3, 3), _ => 4, relu; pad=1),
+    DepthwiseConv((3, 3), _ => 8; pad=1),
+    Flux.flatten,
+    Dense(_ => 2),
+  )
+  @test m[2].groups == 4
+  @test randn(Float32, 10, 10, 3, 2) |> m |> size == (2, 2)
+
+  conv_bn((in, out)) = Chain(Conv((3, 3), in => out; pad=1), BatchNorm(out, relu))
+  m = @autosize (10, 10, 3, 2) Chain(conv_bn(_ => 8), Flux.flatten, Dense(_ => 2))
+  @test size(m[1][1].weight) == (3, 3, 3, 8)
+  @test randn(Float32, 10, 10, 3, 2) |> m |> size == (2, 2)
 end
 
 @testset "LazyLayer" begin
@@ -486,4 +512,24 @@ end
   @test Flux._match_eltype(Dense(2=>3), fill(Flux.Nil(),2,4)) isa Matrix{Flux.Nil}
   # For RNN etc there's a special path:
   @test RNN(2=>3)(fill(Flux.Nil(),2,4)) isa Matrix{Flux.Nil}
+end
+
+struct AutosizeConvBuilder
+  k::Int
+end
+(b::AutosizeConvBuilder)((in, out)::Pair) = Conv((b.k, b.k), in => out; pad=1)
+
+_autosize_mlp_block((in, out)::Pair) = Chain(Dense(in => out, relu), LayerNorm(out))
+Flux.autosizefor(::typeof(_autosize_mlp_block), x::AbstractArray) = size(x, 1)
+
+@testset "autosize with callable builders and custom autosizefor" begin
+  builder = AutosizeConvBuilder(3)
+  m = @autosize (8, 8, 3, 2) Chain(builder(_ => 6), Flux.flatten, Dense(_ => 2))
+  @test size(m[1].weight) == (3, 3, 3, 6)
+  @test randn(Float32, 8, 8, 3, 2) |> m |> size == (2, 2)
+
+  # Factory function with custom autosizefor selecting the first dimension
+  m = @autosize (4, 10, 2) Chain(_autosize_mlp_block(_ => 6), Dense(_ => 3))
+  @test size(m[1][1].weight) == (6, 4)
+  @test randn(Float32, 4, 10, 2) |> m |> size == (3, 10, 2)
 end

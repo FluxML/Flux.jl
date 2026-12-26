@@ -322,16 +322,16 @@ function _makefun(ex)
 end
 
 """
-    autosizefor(::Type, x)
+    autosizefor(T, x)
 
-If an `_` in your layer's constructor, used within `@autosize`, should
-*not* mean the 2nd-last dimension, then you can overload this.
+If an `_` in your layer's constructor (a type or factory function), used within `@autosize`,
+should *not* mean the 2nd-last dimension, then you can overload this.
 
 For instance `autosizefor(::Type{<:Dense}, x::AbstractArray) = size(x, 1)`
 is needed to make `@autosize (2,3,4) Dense(_ => 5)` return 
 `Dense(2 => 5)` rather than `Dense(3 => 5)`.
 """
-autosizefor(::Type, x::AbstractArray) = size(x, max(1, ndims(x)-1))
+autosizefor(::Any, x::AbstractArray) = size(x, max(1, ndims(x)-1))
 autosizefor(::Type{<:Dense}, x::AbstractArray) = size(x, 1)
 autosizefor(::Type{<:Embedding}, x::AbstractArray) = throw(ArgumentError(
   "@autosize cannot infer the `_` in `Embedding(_ => out)`, as this is the vocabulary size, not a size of the input"))
