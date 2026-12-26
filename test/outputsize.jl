@@ -225,6 +225,23 @@ end
 
   m = @autosize (3, 1) Chain(Dense(_ => 4, gelu_erf), Dense(_ => 5, x -> x + sin(x)^2), Dense(_ => 2))
   @test size(m[3].weight) == (2, 5)
+
+  # these went through `float(x)` and failed, some with a StackOverflowError
+  @testset "$f" for f in [tanpi, sind, cosd, tand, secd, cscd, cotd, deg2rad, rad2deg, angle,
+                          floor, ceil, trunc, round]
+    @test outputsize(Dense(3 => 4, f), (3, 1)) == (4, 1)
+  end
+  @testset "$f" for f in [atan, hypot, fld, cld]
+    @test f(Flux.nil, Flux.nil) === Flux.nil
+    @test outputsize(Chain(Dense(3 => 4), x -> f.(x, x)), (3, 1)) == (4, 1)
+  end
+  @testset "$f with a number" for f in [atan, fld, cld, hypot]
+    @test f(Flux.nil, 2.0f0) === f(1, Flux.nil) === Flux.nil
+    @test outputsize(Chain(Dense(3 => 4), x -> f.(x, 2)), (3, 1)) == (4, 1)
+  end
+  @test fma(Flux.nil, 2.0f0, Flux.nil) === Flux.nil
+  m = @autosize (3, 1) Chain(Dense(_ => 4), x -> atan.(x, 1), x -> round.(x), Dense(_ => 2))
+  @test size(m[4].weight) == (2, 4)
 end
 
 @testset "normalisation" begin
