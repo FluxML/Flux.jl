@@ -60,6 +60,13 @@ end
     end
 end
 
+@testset "Convolution with pad_mode" begin
+    x = rand(Float32, 6, 6, 3, 2)
+    m = Conv((3, 3), 3 => 4; pad=(1, 2), pad_mode=:circular)
+    md, xd = Flux.gpu.((m, x))
+    @test collect(md(xd)) ≈ m(x)  atol=1f-3
+end
+
 @testset "ConvTranspose output padding" begin
     x = randn(Float32, 10, 11, 3, 2)
     m = ConvTranspose((3, 5), 3=>6, stride=3, outpad=(1, 0))

@@ -5,19 +5,6 @@ function _chunk1(x::AbstractArray{T,N}, ::Val{n}) where {T,N,n}
   return ntuple(i -> view(x, (i - 1) * k + 1:i * k, colons...), Val(n))
 end
 
-function ChainRulesCore.rrule(::typeof(_chunk1), x::AbstractArray, vn::Val)
-  project = ProjectTo(x)
-  function _chunk1_pullback(dys)
-    dx = similar(x)
-    for (dxi, dyi) in zip(_chunk1(dx, vn), unthunk(dys))
-      dyi = unthunk(dyi)
-      dyi isa AbstractZero ? fill!(dxi, 0) : (dxi .= dyi)
-    end
-    return NoTangent(), project(dx), NoTangent()
-  end
-  return _chunk1(x, vn), _chunk1_pullback
-end
-
 """
     Recurrence(cell)
 

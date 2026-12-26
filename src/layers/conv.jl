@@ -22,44 +22,37 @@ function _check_pad_mode(pad_mode::Symbol)
 end
 _check_pad_mode(pad_mode) =
   throw(ArgumentError(lazy"pad_mode must be a Symbol, got $(repr(pad_mode))."))
+ChainRulesCore.@non_differentiable _check_pad_mode(::Any)
 
 # Pad the spatial dimensions of `x` according to `pad_mode` (identity for `:zeros`,
 # whose padding is applied by the convolution itself). `pad` is either an `N`-tuple
 # `(p1, …, pN)` of symmetric per-dimension padding or a `2N`-tuple `(l1, r1, …, lN, rN)`
 # covering the first `N = ndims(x)-2` dimensions.
-# A branch (rather than `Val`-dispatch on the runtime symbol) keeps the forward
-# pass type-inferable, which matters since `apply_pad` sits on the hot path.
-function apply_pad(pad_mode::Symbol, pad, x::AbstractArray)
-  pad_mode === :zeros && return x
-  dims = _pad_dims(x)
-  pad2 = _expand_pad(pad, dims)
-  if pad_mode === :circular
-    return pad_circular(x, pad2; dims)
-  elseif pad_mode === :reflect
-    return pad_reflect(x, pad2; dims)
-  elseif pad_mode === :replicate
-    return pad_repeat(x, pad2; dims)
-  else # :symmetric
-    return pad_symmetric(x, pad2; dims)
-  end
+# Dispatches on the mode, which is part of the layer's type, since Zygote doesn't infer
+# which side of a branch is taken (#2926).
+apply_pad(::Val{:zeros}, pad, x::AbstractArray) = x
+apply_pad(::Val{:circular}, pad, x::AbstractArray) = _apply_pad(pad_circular, pad, x)
+apply_pad(::Val{:reflect}, pad, x::AbstractArray) = _apply_pad(pad_reflect, pad, x)
+apply_pad(::Val{:replicate}, pad, x::AbstractArray) = _apply_pad(pad_repeat, pad, x)
+apply_pad(::Val{:symmetric}, pad, x::AbstractArray) = _apply_pad(pad_symmetric, pad, x)
+
+function _apply_pad(padfun, pad, x::AbstractArray)
+  dims = ntuple(identity, Val(ndims(x) - 2))
+  return padfun(x, _expand_pad(pad, dims); dims)
 end
 
 # Expand an `N`-tuple of symmetric per-dimension padding `(p1, …, pN)` to the
 # `2N`-tuple `(p1, p1, …, pN, pN)` expected by NNlib's `pad_*` functions.
-_expand_pad(pad::NTuple{1, Integer}, ::Int) = (pad[1], pad[1])
 _expand_pad(pad::NTuple{N, Integer}, ::NTuple{N, Int}) where {N} = _double_tuple(pad)
 _expand_pad(pad::Tuple, _) = pad
 _double_tuple(::Tuple{}) = ()
 _double_tuple(t::Tuple) = (first(t), first(t), _double_tuple(Base.tail(t))...)
 ChainRulesCore.@non_differentiable _expand_pad(::Any, ::Any)
 
-# NNlib's `NTuple{2,Int}` pad methods (single spatial dim) take `dims::Int`,
-# while the multi-dim methods take a tuple of dims.
-_pad_dims(x::AbstractArray) = ndims(x) == 3 ? 1 : ntuple(identity, ndims(x) - 2)
-
 # Padding handed to the convolution kernel: the stored amount for `:zeros`,
 # and none otherwise (the input has already been padded by `apply_pad`).
-_kernel_pad(pad_mode::Symbol, pad) = pad_mode === :zeros ? pad : map(_ -> 0, pad)
+_kernel_pad(::Val{:zeros}, pad) = pad
+_kernel_pad(::Val, pad) = map(_ -> 0, pad)
 
 calc_padding(lt, pad, k::NTuple{N,T}, dilation, stride) where {T,N} = expand(Val(2*N), pad)
 # Route symbolic padding through `Val` so each mode gets its own specialized method.
@@ -162,7 +155,7 @@ julia> Flux.trainables(layer) |> length
 2
 ```
 """
-struct Conv{N,M,F,A,V}
+struct Conv{N,M,F,A,V,P}
   σ::F
   weight::A
   bias::V
@@ -170,8 +163,16 @@ struct Conv{N,M,F,A,V}
   pad::NTuple{M,Int}
   dilation::NTuple{N,Int}
   groups::Int
-  pad_mode::Symbol
+  pad_mode::Symbol  # always equal to P
+
+  function Conv(σ::F, weight::A, bias::V, stride::NTuple{N,Int}, pad::NTuple{M,Int},
+                dilation::NTuple{N,Int}, groups::Int, pad_mode) where {N,M,F,A,V}
+    P = _check_pad_mode(pad_mode)
+    return new{N,M,F,A,V,P}(σ, weight, bias, stride, pad, dilation, groups, P)
+  end
 end
+
+_pad_mode(::Conv{N,M,F,A,V,P}) where {N,M,F,A,V,P} = Val(P)
 
 function Conv(w::AbstractArray{T,N}, b = true, σ = identity;
               stride = 1, pad = 0, dilation = 1, groups = 1, pad_mode = :zeros) where {T,N}
@@ -181,7 +182,7 @@ function Conv(w::AbstractArray{T,N}, b = true, σ = identity;
   dilation = expand(Val(N-2), dilation)
   pad = calc_padding(Conv, pad, size(w)[1:N-2], dilation, stride)
   bias = create_bias(w, b, size(w, N))
-  return Conv(σ, w, bias, stride, pad, dilation, groups, _check_pad_mode(pad_mode))
+  return Conv(σ, w, bias, stride, pad, dilation, groups, pad_mode)
 end
 
 function Conv(k::NTuple{N,Integer}, ch::Pair{<:Integer,<:Integer}, σ = identity;
@@ -216,7 +217,7 @@ end
 @layer Conv
 
 conv_dims(c::Conv, x::AbstractArray) =
-  DenseConvDims(x, c.weight; stride = c.stride, padding = _kernel_pad(c.pad_mode, c.pad),
+  DenseConvDims(x, c.weight; stride = c.stride, padding = _kernel_pad(_pad_mode(c), c.pad),
                 dilation = c.dilation, groups = c.groups)
 
 ChainRulesCore.@non_differentiable conv_dims(::Any, ::Any)
@@ -224,14 +225,7 @@ ChainRulesCore.@non_differentiable conv_dims(::Any, ::Any)
 function (c::Conv)(x::AbstractArray)
   _conv_size_check(c, x)
   xT = _match_eltype(c, x)
-  if c.pad_mode === :zeros
-    # Fast path: let the convolution kernel apply the (zero) padding. Kept free of
-    # `apply_pad` so the default layer differentiates exactly as before, including
-    # under nested AD (e.g. Zygote hessians).
-    cdims = conv_dims(c, xT)
-    return NNlib.bias_act!(c.σ, conv(xT, c.weight, cdims), conv_reshape_bias(c))
-  end
-  xp = apply_pad(c.pad_mode, c.pad, xT)
+  xp = apply_pad(_pad_mode(c), c.pad, xT)
   cdims = conv_dims(c, xp)
   return NNlib.bias_act!(c.σ, conv(xp, c.weight, cdims), conv_reshape_bias(c))
 end
@@ -489,15 +483,24 @@ julia> layer(randn(Float32, 100, 4, 64)) |> size
 (98, 5, 64)
 ```
 """
-struct CrossCor{N,M,F,A,V}
+struct CrossCor{N,M,F,A,V,P}
   σ::F
   weight::A
   bias::V
   stride::NTuple{N,Int}
   pad::NTuple{M,Int}
   dilation::NTuple{N,Int}
-  pad_mode::Symbol
+  pad_mode::Symbol  # always equal to P
+
+  function CrossCor(σ::F, weight::A, bias::V, stride::NTuple{N,Int}, pad::NTuple{M,Int},
+                    dilation::NTuple{N,Int}, pad_mode) where {N,M,F,A,V}
+    P = _check_pad_mode(pad_mode)
+    return new{N,M,F,A,V,P}(σ, weight, bias, stride, pad, dilation, P)
+  end
 end
+
+_pad_mode(::CrossCor{N,M,F,A,V,P}) where {N,M,F,A,V,P} = Val(P)
+ChainRulesCore.@non_differentiable _pad_mode(::Any)
 
 _channels_in(l::CrossCor) = size(l.weight, ndims(l.weight)-1)
 
@@ -507,7 +510,7 @@ function CrossCor(w::AbstractArray{T,N}, bias = true, σ = identity;
   dilation = expand(Val(N-2), dilation)
   pad = calc_padding(CrossCor, pad, size(w)[1:N-2], dilation, stride)
   b = create_bias(w, bias, size(w, N))
-  return CrossCor(σ, w, b, stride, pad, dilation, _check_pad_mode(pad_mode))
+  return CrossCor(σ, w, b, stride, pad, dilation, pad_mode)
 end
 
 function CrossCor(k::NTuple{N,Integer}, ch::Pair{<:Integer,<:Integer}, σ = identity;
@@ -526,7 +529,7 @@ function crosscor(x, w, ddims::DenseConvDims)
 end
 
 crosscor_dims(c::CrossCor, x::AbstractArray) =
-  DenseConvDims(x, c.weight; stride = c.stride, padding = _kernel_pad(c.pad_mode, c.pad),
+  DenseConvDims(x, c.weight; stride = c.stride, padding = _kernel_pad(_pad_mode(c), c.pad),
                 dilation = c.dilation)
 
 ChainRulesCore.@non_differentiable crosscor_dims(::Any, ::Any)
@@ -534,11 +537,7 @@ ChainRulesCore.@non_differentiable crosscor_dims(::Any, ::Any)
 function (c::CrossCor)(x::AbstractArray)
   _conv_size_check(c, x)
   xT = _match_eltype(c, x)
-  if c.pad_mode === :zeros
-    cdims = crosscor_dims(c, xT)
-    return NNlib.bias_act!(c.σ, crosscor(xT, c.weight, cdims), conv_reshape_bias(c))
-  end
-  xp = apply_pad(c.pad_mode, c.pad, xT)
+  xp = apply_pad(_pad_mode(c), c.pad, xT)
   cdims = crosscor_dims(c, xp)
   return NNlib.bias_act!(c.σ, crosscor(xp, c.weight, cdims), conv_reshape_bias(c))
 end

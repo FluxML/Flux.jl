@@ -11,7 +11,7 @@
 get!(ENV, "XLA_REACTANT_GPU_MEM_FRACTION", "0.9")
 get!(ENV, "TF_CPP_MIN_LOG_LEVEL", "1")
 
-include("experiment.jl")   # loads PythonCall before Lux, see there
+include("experiment.jl")
 include("hellaswag.jl")
 
 using Printf, Statistics
