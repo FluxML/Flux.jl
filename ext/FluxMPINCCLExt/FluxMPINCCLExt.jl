@@ -4,7 +4,7 @@ using Flux: MPIBackend, NCCLBackend, DistributedUtils
 using MLDataDevices: AbstractDevice, CUDADevice, AMDGPUDevice, functional, set_device!
 using MPI: MPI
 using NCCL: NCCL
-using Setfield: @set!
+using Accessors: @reset
 using CUDA
 
 function DistributedUtils.__initialize(
@@ -23,7 +23,7 @@ function DistributedUtils.__get_distributed_backend(::Type{NCCLBackend})
     mpi_backend = DistributedUtils.__get_distributed_backend(MPIBackend)
     buf = [unique_id.internal...]
     DistributedUtils.bcast!(mpi_backend, buf; root=0)
-    @set! unique_id.internal = Tuple(buf)
+    @reset unique_id.internal = Tuple(buf)
 
     nranks = DistributedUtils.total_workers(mpi_backend)
     rank = DistributedUtils.local_rank(mpi_backend)

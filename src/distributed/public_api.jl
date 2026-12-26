@@ -11,7 +11,7 @@ using Functors: fmap
 using MLUtils: MLUtils, numobs
 using Optimisers: Optimisers, AbstractRule, Leaf
 using Random: Random
-using Setfield: @set!
+using Accessors: @reset
 
 const CRC = ChainRulesCore
 
@@ -374,7 +374,7 @@ end
 
 function DistributedUtils.synchronize!!(
         backend::AbstractFluxDistributedBackend, ps::Leaf; root::Int=0)
-    @set! ps.state = DistributedUtils.synchronize!!(backend, ps.state; root)
+    @reset ps.state = DistributedUtils.synchronize!!(backend, ps.state; root)
     return ps
 end
 
