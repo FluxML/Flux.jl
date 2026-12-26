@@ -277,6 +277,32 @@ end
   @test gnew.y ≈ [1.0]
 end
 
+@testset "precision_mismatch preference" begin
+  d = Dense(3 => 2)
+  x64 = rand(Float64, 3)
+  @test Flux.PRECISION_MISMATCH in ("warn", "error")
+  @test Flux._check_precision_mismatch("error") == "error"
+  @test_throws ArgumentError Flux._check_precision_mismatch("errror")
+  @test_throws ArgumentError Flux._check_precision_mismatch(true)
+  @test (@test_logs (:warn, r"Float32 parameters got Float64") Flux._precision_mismatch("warn", d, Float32, x64)) === nothing
+  @test_logs (:warn, r"Float16 parameters got Float32") Flux._precision_mismatch("warn", f16(d), Float16, rand(Float32, 3))
+  err = try Flux._precision_mismatch("error", d, Float32, x64) catch e; e end
+  @test err isa ArgumentError
+  @test occursin("Float32 parameters got Float64 input", sprint(showerror, err))
+  @test occursin("precision_mismatch", sprint(showerror, err))
+  Flux.PRECISION_MISMATCH == "warn" && @test d(x64) isa Vector{Float32}  # the input is converted
+
+  # The preference set in LocalPreferences.toml, in a new process. This compiles Flux once more.
+  mktempdir() do dir
+    write(joinpath(dir, "Project.toml"), "[extras]\nFlux = \"587475ba-b771-5e3f-ad9e-33799f191a9c\"\n")
+    write(joinpath(dir, "LocalPreferences.toml"), "[Flux]\nprecision_mismatch = \"error\"\n")
+    code = "using Flux; print(Flux.PRECISION_MISMATCH, ' ', try Dense(3 => 2)(rand(3)); 0 catch e; e isa ArgumentError end)"
+    loadpath = join([Base.LOAD_PATH; dir], Sys.iswindows() ? ';' : ':')
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $code`
+    @test readchomp(addenv(cmd, "JULIA_LOAD_PATH" => loadpath)) == "error true"
+  end
+end
+
 @testset "Precision" begin
   m = Chain(Dense(10 => 5, relu; bias=false), Dense(5 => 2))
   x64 = rand(Float64, 10)

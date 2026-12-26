@@ -12,18 +12,39 @@ entire forward pass in this precision.
 """
 _match_eltype(layer, ::Type{T}, x::AbstractArray{T}) where {T} = x
 
-# A common mistake, print a friendly warning, and fix it:
+# What to do when a layer gets input of higher precision than its parameters: "warn" (the
+# default) or "error", which gives a stack trace. Set with the preference "precision_mismatch", see #2454.
+function _check_precision_mismatch(mode)
+  mode in ("warn", "error") || throw(ArgumentError(LazyString(
+    "The Flux preference `precision_mismatch` must be \"warn\" or \"error\", got ", repr(mode), ".")))
+  return mode
+end
+const PRECISION_MISMATCH = _check_precision_mismatch(@load_preference("precision_mismatch", "warn"))
+
+function _precision_mismatch(mode, layer, ::Type{T}, x) where {T}
+  mode == "error" && throw(ArgumentError(LazyString("Layer with ", T, " parameters got ",
+    eltype(x), " input: ", summary(x), ", layer ", layer, ". This is an error because of the preference ",
+    "`precision_mismatch = \"error\"`; with \"warn\", the default, the input is converted instead.")))
+  if T == Float32
+    @warn "Layer with Float32 parameters got Float64 input.
+    The input will be converted, but any earlier layers may be very slow." layer summary(x) maxlog=1
+  else
+    @warn "Layer with Float16 parameters got Float32 input.
+    The input will be converted, but may indicate a problem in earlier layers." layer summary(x) maxlog=1
+  end
+  return nothing
+end
+
+# A common mistake, print a friendly warning (or throw, see above), and fix it:
 function _match_eltype(layer, ::Type{Float32}, x::AbstractArray{Float64})
   # This warning is the only reason this needs to take the layer.
-  @warn "Layer with Float32 parameters got Float64 input.
-  The input will be converted, but any earlier layers may be very slow." layer summary(x) maxlog=1
+  _precision_mismatch(PRECISION_MISMATCH, layer, Float32, x)
   convert(AbstractArray{Float32}, x)
 end
 
 # Bug in Float16 use?
 function _match_eltype(layer, ::Type{Float16}, x::AbstractArray{Float32})
-  @warn "Layer with Float16 parameters got Float32 input.
-  The input will be converted, but may indicate a problem in earlier layers." layer summary(x) maxlog=1
+  _precision_mismatch(PRECISION_MISMATCH, layer, Float16, x)
   convert(AbstractArray{Float16}, x)
 end
 
