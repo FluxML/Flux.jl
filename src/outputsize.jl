@@ -52,11 +52,14 @@ end
 for f in [:+, :-, :*, :/, :^, :mod, :div, :rem, :atan, :hypot, :fld, :cld]
   @eval Base.$f(::Nil, ::Nil) = nil
 end
-# `fld(x, y)` and `cld(x, y)` with a Nil and a number don't promote to two Nils
+# With a Nil and a number, these don't promote to two Nils, so they need their own methods
 for f in [:fld, :cld]
   @eval Base.$f(::Nil, ::Real) = nil
   @eval Base.$f(::Real, ::Nil) = nil
 end
+# not `Real` for `hypot`, which would be ambiguous with ForwardDiff's `hypot(::Dual, ::Real)`
+Base.hypot(::Nil, ::Union{AbstractFloat, Integer}) = nil
+Base.hypot(::Union{AbstractFloat, Integer}, ::Nil) = nil
 Base.fma(::Nil, ::Nil, ::Nil) = nil
 
 Base.:<(::Nil, ::Nil) = true

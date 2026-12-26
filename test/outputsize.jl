@@ -235,7 +235,7 @@ end
     @test f(Flux.nil, Flux.nil) === Flux.nil
     @test outputsize(Chain(Dense(3 => 4), x -> f.(x, x)), (3, 1)) == (4, 1)
   end
-  @testset "$f with a number" for f in [atan, fld, cld]
+  @testset "$f with a number" for f in [atan, fld, cld, hypot]
     @test f(Flux.nil, 2.0f0) === f(1, Flux.nil) === Flux.nil
     @test outputsize(Chain(Dense(3 => 4), x -> f.(x, 2)), (3, 1)) == (4, 1)
   end
