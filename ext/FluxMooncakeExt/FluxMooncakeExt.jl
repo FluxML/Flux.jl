@@ -45,4 +45,6 @@ const MOONCAKE_SHIPS_RULES = pkgversion(Mooncake) < v"0.5.67"
 
 MOONCAKE_SHIPS_RULES || include("rules.jl")
 
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(Flux._warn_eltype), Any, Any, Any}
+
 end # module
