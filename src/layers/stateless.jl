@@ -15,17 +15,29 @@ _match_eltype(layer, ::Type{T}, x::AbstractArray{T}) where {T} = x
 # A common mistake, print a friendly warning, and fix it:
 function _match_eltype(layer, ::Type{Float32}, x::AbstractArray{Float64})
   # This warning is the only reason this needs to take the layer.
-  @warn "Layer with Float32 parameters got Float64 input.
-  The input will be converted, but any earlier layers may be very slow." layer summary(x) maxlog=1
+  _warn_eltype(layer, Float32, x)
   convert(AbstractArray{Float32}, x)
 end
 
 # Bug in Float16 use?
 function _match_eltype(layer, ::Type{Float16}, x::AbstractArray{Float32})
-  @warn "Layer with Float16 parameters got Float32 input.
-  The input will be converted, but may indicate a problem in earlier layers." layer summary(x) maxlog=1
+  _warn_eltype(layer, Float16, x)
   convert(AbstractArray{Float16}, x)
 end
+
+function _warn_eltype(layer, ::Type{Float32}, x)
+  @warn "Layer with Float32 parameters got Float64 input.
+  The input will be converted, but any earlier layers may be very slow." layer summary(x) maxlog=1
+  return nothing
+end
+
+function _warn_eltype(layer, ::Type{Float16}, x)
+  @warn "Layer with Float16 parameters got Float32 input.
+  The input will be converted, but may indicate a problem in earlier layers." layer summary(x) maxlog=1
+  return nothing
+end
+
+ChainRulesCore.@non_differentiable _warn_eltype(::Any, ::Any, ::Any)
 
 # Allow OneHot to reach specialisation of * etc:
 _match_eltype(layer, ::Type, x::OneHotLike) = x

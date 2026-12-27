@@ -60,3 +60,54 @@ end
     @test g64.layers[1].weight ≈ g.layers[1].weight
     @test g64.layers[2].diag.scale ≈ g.layers[2].diag.scale
 end
+
+@testset "mooncake precision mismatch (_match_eltype)" begin
+    # Float32 layers with Float64 inputs (triggers @warn + conversion)
+    for (layer, x, name) in [
+        (Dense(2 => 3), randn(Float64, 2, 4), "Dense"),
+        (Conv((3, 3), 2 => 4), randn(Float64, 5, 5, 2, 2), "Conv"),
+        (CrossCor((3, 3), 2 => 4), randn(Float64, 5, 5, 2, 2), "CrossCor"),
+        (ConvTranspose((3, 3), 2 => 4), randn(Float64, 5, 5, 2, 2), "ConvTranspose"),
+        (DepthwiseConv((3, 3), 2 => 4), randn(Float64, 5, 5, 2, 2), "DepthwiseConv"),
+    ]
+        @testset "$name Float32 layer + Float64 input" begin
+            gm = Flux.gradient((l, inp) -> sum(l(inp)), AutoMooncake(), layer, x)
+            gz = Flux.gradient((l, inp) -> sum(l(inp)), AutoZygote(), layer, x)
+            @test eltype(gm[2]) == Float64
+            @test all(isfinite, gm[2])
+            @test gm[2] ≈ gz[2]
+            @test gm[1].weight ≈ gz[1].weight
+            @test gm[1].bias ≈ gz[1].bias
+        end
+    end
+
+    @testset "Float16 layer + Float32 input" begin
+        m16 = f16(Dense(2 => 3))
+        x32 = randn(Float32, 2, 4)
+        gm = Flux.gradient((l, inp) -> sum(l(inp)), AutoMooncake(), m16, x32)
+        gz = Flux.gradient((l, inp) -> sum(l(inp)), AutoZygote(), m16, x32)
+        @test eltype(gm[2]) == Float32
+        @test all(isfinite, gm[2])
+        @test gm[2] ≈ gz[2] rtol=1e-2
+        @test gm[1].weight ≈ gz[1].weight rtol=1e-2
+        @test gm[1].bias ≈ gz[1].bias rtol=1e-2
+    end
+
+    @testset "edge cases (view input and silent Float64<-Float32 conversion)" begin
+        m32 = Dense(2 => 3)
+        buf = randn(Float64, 4, 4)
+        xv = @view buf[1:2, 1:3]
+        gm_v = Flux.gradient((l, inp) -> sum(l(inp)), AutoMooncake(), m32, xv)
+        gz_v = Flux.gradient((l, inp) -> sum(l(inp)), AutoZygote(), m32, xv)
+        @test view(gm_v[2].fields.parent, 1:2, 1:3) ≈ gz_v[2]
+        @test gm_v[1].weight ≈ gz_v[1].weight
+
+        m64 = f64(Dense(2 => 3))
+        x32 = randn(Float32, 2, 4)
+        gm_s = Flux.gradient((l, inp) -> sum(l(inp)), AutoMooncake(), m64, x32)
+        gz_s = Flux.gradient((l, inp) -> sum(l(inp)), AutoZygote(), m64, x32)
+        @test eltype(gm_s[2]) == Float32
+        @test gm_s[2] ≈ gz_s[2]
+        @test gm_s[1].weight ≈ gz_s[1].weight
+    end
+end
