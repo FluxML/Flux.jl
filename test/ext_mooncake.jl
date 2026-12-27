@@ -60,3 +60,79 @@ end
     @test g64.layers[1].weight ≈ g.layers[1].weight
     @test g64.layers[2].diag.scale ≈ g.layers[2].diag.scale
 end
+
+@testset "mooncake _to_bf16 rule" begin
+    # `_to_bf16` is a straight-through estimator over a piecewise-constant rounding function,
+    # so finite-difference checks in `TestUtils.test_rule` do not apply; verify forward/reverse
+    # primitive dispatch and end-to-end layer gradients against Zygote.
+    rng = Random.Xoshiro(123)
+    @testset "scalar $T" for T in (Float32, Float64, Float16, Flux.BFloat16)
+        x = T(-1.375)
+        d_fwd = Mooncake.value_and_derivative!!(
+            Mooncake.build_frule(Flux._to_bf16, x),
+            Mooncake.Dual(Flux._to_bf16, Mooncake.NoTangent()),
+            Mooncake.Dual(x, T(2.0)),
+        )
+        @test Mooncake.primal(d_fwd) === Flux._to_bf16(x)
+        @test Mooncake.tangent(d_fwd) === Flux._to_bf16(T(2.0))
+
+        y_rev, (df_rev, dx_rev) = Mooncake.value_and_pullback!!(
+            Mooncake.build_rrule(Flux._to_bf16, x),
+            Flux.BFloat16(2.5),
+            Flux._to_bf16,
+            x,
+        )
+        @test y_rev === Flux._to_bf16(x)
+        @test df_rev isa Mooncake.NoTangent
+        @test dx_rev === T(2.5)
+    end
+
+    # `bf16(m)` inside `AutoMooncake()` (untied weights; tied-weight Mooncake accumulation is separate).
+    m = Chain(Dense(randn(rng, Float32, 4, 4), randn(rng, Float32, 4), tanh),
+              LayerNorm(4),
+              Dense(randn(rng, Float32, 4, 4), randn(rng, Float32, 4)))
+    x32 = randn(rng, Float32, 4, 3)
+    xbf = Flux.BFloat16.(x32)
+    gz = Flux.gradient(l -> sum(abs2, bf16(l)(xbf)), AutoZygote(), m)[1]
+    gm = Flux.gradient(l -> sum(abs2, bf16(l)(xbf)), AutoMooncake(), m)[1]
+    @test eltype(gm.layers[1].weight) == Float32
+    @test eltype(gm.layers[3].weight) == Float32
+    @test gm.layers[1].weight ≈ gz.layers[1].weight rtol=1e-1
+    @test gm.layers[2].diag.scale ≈ gz.layers[2].diag.scale rtol=1e-1
+    @test gm.layers[3].weight ≈ gz.layers[3].weight rtol=1e-1
+
+    m_bf = bf16(Dense(randn(rng, Float32, 3, 2), randn(rng, Float32, 3)))
+    for x in (randn(rng, Float32, 2, 4),
+              randn(rng, Float64, 2, 4),
+              randn(rng, Float16, 2, 4),
+              rand(rng, -3:3, 2, 4),
+              adjoint(randn(rng, Float32, 4, 2)),
+              transpose(randn(rng, Float32, 4, 2)))
+        gz_in = Flux.gradient((l, inp) -> sum(l(inp)), AutoZygote(), m_bf, x)
+        gm_in = Flux.gradient((l, inp) -> sum(l(inp)), AutoMooncake(), m_bf, x)
+        @test eltype(gm_in[1].weight) == Flux.BFloat16
+        @test gm_in[1].weight ≈ gz_in[1].weight rtol=5e-2
+        @test gm_in[1].bias ≈ gz_in[1].bias rtol=5e-2
+        if eltype(x) <: Integer
+            @test all(==(Mooncake.NoTangent()), gm_in[2])
+        else
+            @test eltype(gm_in[2]) == eltype(x)
+            @test gm_in[2] ≈ gz_in[2] rtol=5e-2
+        end
+    end
+
+    c_bf = bf16(Conv(randn(rng, Float32, 3, 3, 2, 4), randn(rng, Float32, 4)))
+    xc = randn(rng, Float32, 5, 5, 2, 1)
+    gz_c = Flux.gradient((l, inp) -> sum(l(inp)), AutoZygote(), c_bf, xc)
+    gm_c = Flux.gradient((l, inp) -> sum(l(inp)), AutoMooncake(), c_bf, xc)
+    @test eltype(gm_c[1].weight) == Flux.BFloat16
+    @test eltype(gm_c[2]) == Float32
+    @test gm_c[1].weight ≈ gz_c[1].weight rtol=5e-2
+    @test gm_c[2] ≈ gz_c[2] rtol=5e-2
+
+    zc = randn(rng, ComplexF32, 2, 3)
+    gz_z = Flux.gradient(z -> sum(abs2, Flux._to_bf16(z)), AutoZygote(), zc)[1]
+    gm_z = Flux.gradient(z -> sum(abs2, Flux._to_bf16(z)), AutoMooncake(), zc)[1]
+    @test eltype(gm_z) == ComplexF32
+    @test gm_z ≈ gz_z rtol=5e-2
+end

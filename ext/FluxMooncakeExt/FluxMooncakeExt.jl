@@ -45,4 +45,30 @@ const MOONCAKE_SHIPS_RULES = pkgversion(Mooncake) < v"0.5.67"
 
 MOONCAKE_SHIPS_RULES || include("rules.jl")
 
+# `Flux._to_bf16` rounds through `reinterpret(UInt32, ...)` / `reinterpret(BFloat16, ...)`
+# to avoid JuliaMath/BFloat16s.jl#107, which Mooncake refuses to bitcast during AD
+# (see chalk-lab/Mooncake.jl#1406). Provide a straight-through rule for floating-point
+# inputs and a zero derivative for integer inputs (used by `_match_eltype`).
+const _BFloatInput = Union{Base.IEEEFloat, Flux.BFloat16}
+
+Mooncake.@is_primitive Mooncake.DefaultCtx Tuple{typeof(Flux._to_bf16), _BFloatInput}
+
+function Mooncake.frule!!(
+    ::Mooncake.Dual{typeof(Flux._to_bf16)}, x::Mooncake.Dual{<:_BFloatInput}
+)
+    return Mooncake.Dual(
+        Flux._to_bf16(Mooncake.primal(x)), Flux._to_bf16(Mooncake.tangent(x))
+    )
+end
+
+function Mooncake.rrule!!(
+    ::Mooncake.CoDual{typeof(Flux._to_bf16)}, x::Mooncake.CoDual{<:_BFloatInput}
+)
+    p = Mooncake.primal(x)
+    _to_bf16_pullback(dy) = (Mooncake.NoRData(), oftype(p, dy))
+    return Mooncake.zero_fcodual(Flux._to_bf16(p)), _to_bf16_pullback
+end
+
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(Flux._to_bf16), Integer}
+
 end # module
