@@ -96,3 +96,56 @@
     # specify the rng
     d = map(identity, DataLoader(X, batchsize=2; shuffle=true, rng=Random.seed!(Random.default_rng(), 5)))
 end
+
+struct _CustomObsContainer
+    xs::Matrix{Float32}
+end
+MLUtils.numobs(d::_CustomObsContainer) = size(d.xs, 2)
+MLUtils.getobs(d::_CustomObsContainer, i) = d.xs[:, i]
+
+@testset "DistributedDataContainer indexing" begin
+    v = Float32.(1:6)
+    X = reshape(Float32.(1:18), 3, 6)
+    Y = collect(1:6)
+    idxs = [2, 4, 6]
+
+    @testset "Vector" begin
+        ddc = Flux.DistributedUtils.DistributedDataContainer(v, idxs)
+        @test length(ddc) == MLUtils.numobs(ddc) == 3
+        for i in (1, 1:2, [1, 3], :)
+            @test ddc[i] == MLUtils.getobs(ddc, i) == v[idxs[i]]
+        end
+    end
+
+    @testset "Matrix" begin
+        ddc = Flux.DistributedUtils.DistributedDataContainer(X, idxs)
+        @test length(ddc) == MLUtils.numobs(ddc) == 3
+        for i in (1, 1:2, [1, 3], :)
+            @test ddc[i] == MLUtils.getobs(ddc, i) == X[:, idxs[i]]
+        end
+    end
+
+    @testset "Tuple" begin
+        ddc = Flux.DistributedUtils.DistributedDataContainer((X, Y), idxs)
+        @test length(ddc) == MLUtils.numobs(ddc) == 3
+        for i in (1, 2, 1:2, [1, 3], :)
+            @test ddc[i] == MLUtils.getobs(ddc, i) == (X[:, idxs[i]], Y[idxs[i]])
+        end
+    end
+
+    @testset "NamedTuple" begin
+        ddc = Flux.DistributedUtils.DistributedDataContainer((x = X, y = Y), idxs)
+        @test length(ddc) == MLUtils.numobs(ddc) == 3
+        for i in (1, 2, 1:2, [1, 3], :)
+            @test ddc[i] == MLUtils.getobs(ddc, i) == (x = X[:, idxs[i]], y = Y[idxs[i]])
+        end
+    end
+
+    @testset "Custom MLUtils container" begin
+        ddc = Flux.DistributedUtils.DistributedDataContainer(_CustomObsContainer(X), idxs)
+        @test length(ddc) == MLUtils.numobs(ddc) == 3
+        for i in (1, 1:2, [1, 3], :)
+            @test ddc[i] == MLUtils.getobs(ddc, i) == X[:, idxs[i]]
+        end
+    end
+end

@@ -315,7 +315,7 @@ end
 
 Base.length(ddc::DistributedDataContainer) = length(ddc.idxs)
 
-Base.getindex(ddc::DistributedDataContainer, i) = getindex(ddc.data, ddc.idxs[i])
+Base.getindex(ddc::DistributedDataContainer, i) = MLUtils.getobs(ddc, i)
 
 function MLUtils.getobs(dc::DistributedDataContainer, idx)
     return MLUtils.getobs(dc.data, dc.idxs[idx])
