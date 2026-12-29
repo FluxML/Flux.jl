@@ -1,19 +1,10 @@
-scan(cell, x, state) = _isempty_seq(x) ? _scan_empty(cell, x, state) : _scan(cell, x, state)
+# Non-empty sequences go through `NNlib.scan`. A sequence with no time steps is handled here,
+# since `NNlib.scan` requires a nonempty time axis.
+@inline _scan_recurrent(cell, x, state) = _isempty_seq(x) ? _scan_empty(cell, x, state) : NNlib.scan(cell, x, state; dims = 2)
 
 _isempty_seq(x) = size(x, 2) == 0
 
 ChainRulesCore.@non_differentiable _isempty_seq(::Any)
-function _scan(cell, x, state)
-  xs = eachslice(x, dims = 2)
-  # the first step is peeled off to give `y` a concrete element type
-  yt, state = cell(first(xs), state)
-  y = [yt]
-  for x_t in Iterators.drop(xs, 1)
-    yt, state = cell(x_t, state)
-    y = vcat(y, [yt])
-  end
-  return stack(y, dims = 2), state
-end
 
 # A sequence with no time steps gives an empty output and leaves the state alone. The cell is
 # not called: the output is made from the sizes given by `cell_outputsize`.
@@ -85,19 +76,6 @@ function _chunk1(x::AbstractArray{T,N}, ::Val{n}) where {T,N,n}
   return ntuple(i -> view(x, (i - 1) * k + 1:i * k, colons...), Val(n))
 end
 
-function ChainRulesCore.rrule(::typeof(_chunk1), x::AbstractArray, vn::Val)
-  project = ProjectTo(x)
-  function _chunk1_pullback(dys)
-    dx = similar(x)
-    for (dxi, dyi) in zip(_chunk1(dx, vn), unthunk(dys))
-      dyi = unthunk(dyi)
-      dyi isa AbstractZero ? fill!(dxi, 0) : (dxi .= dyi)
-    end
-    return NoTangent(), project(dx), NoTangent()
-  end
-  return _chunk1(x, vn), _chunk1_pullback
-end
-
 """
     Recurrence(cell)
 
@@ -163,14 +141,22 @@ function Recurrence(cell; return_state = false)
   return Recurrence{return_state, typeof(cell)}(cell)
 end
 
-(rnn::Recurrence)(x::AbstractArray) = rnn(x, initialstates(rnn))
+(rnn::Recurrence)(x::AbstractArray) = rnn(x, _recurrence_initialstates(rnn.cell, x))
+
+_recurrence_initialstates(cell, x) = initialstates(cell)
 
 function (rnn::Recurrence{false})(x::AbstractArray, state)
-  first(scan(rnn.cell, x, state))
+  first(_scan_recurrent(rnn.cell, x, state))
 end
 
 function (rnn::Recurrence{true})(x::AbstractArray, state)
-  scan(rnn.cell, x, state)
+  _scan_recurrent(rnn.cell, x, state)
+end
+
+function Functors.functor(::Type{<:Recurrence{S}}, rnn) where {S}
+  params = (cell = rnn.cell,)
+  reconstruct = p -> Recurrence{S, typeof(p.cell)}(p.cell)
+  return params, reconstruct
 end
 
 # Vanilla RNN
@@ -389,14 +375,14 @@ function (rnn::RNN{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
   # [x] = [in, L] or [in, L, B]
   # [h] = [out] or [out, B]
-  return first(scan(rnn.cell, x, h))
+  return first(_scan_recurrent(rnn.cell, x, h))
 end
 
 function (rnn::RNN{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
   # [x] = [in, L] or [in, L, B]
   # [h] = [out] or [out, B]
-  return scan(rnn.cell, x, h)
+  return _scan_recurrent(rnn.cell, x, h)
 end
 
 function Functors.functor(rnn::RNN{S}) where {S}
@@ -608,12 +594,12 @@ end
 
 function (lstm::LSTM{false})(x::AbstractArray, state0)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(scan(lstm.cell, x, state0))
+  return first(_scan_recurrent(lstm.cell, x, state0))
 end
 
 function (lstm::LSTM{true})(x::AbstractArray, state0)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return scan(lstm.cell, x, state0)
+  return _scan_recurrent(lstm.cell, x, state0)
 end
 
 function Functors.functor(lstm::LSTM{S}) where {S}
@@ -802,12 +788,12 @@ end
 
 function (gru::GRU{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(scan(gru.cell, x, h))
+  return first(_scan_recurrent(gru.cell, x, h))
 end
 
 function (gru::GRU{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return scan(gru.cell, x, h)
+  return _scan_recurrent(gru.cell, x, h)
 end
 
 function Functors.functor(gru::GRU{S}) where {S}
@@ -1000,12 +986,12 @@ end
 
 function (gru::GRUv3{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(scan(gru.cell, x, h))
+  return first(_scan_recurrent(gru.cell, x, h))
 end
 
 function (gru::GRUv3{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return scan(gru.cell, x, h)
+  return _scan_recurrent(gru.cell, x, h)
 end
 
 function Functors.functor(gru::GRUv3{S}) where {S}

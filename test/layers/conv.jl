@@ -221,12 +221,44 @@ end
   @test Ry ≈ reverse(Ry)
 end
 
+@testset "pad_mode with symmetric N-tuple pad (#2911)" begin
+  for (nd, pad_n, pad_2n) in (
+    (1, (1,), (1, 1)),
+    (2, (1, 2), (1, 1, 2, 2)),
+    (2, (1, 0), (1, 1, 0, 0)),
+    (3, (1, 2, 0), (1, 1, 2, 2, 0, 0)),
+  )
+    kernel = ntuple(_ -> 3, nd)
+    x = randn(Float32, ntuple(_ -> 4, nd)..., 2, 1)
+    for pad_mode in (:circular, :reflect, :replicate, :symmetric), ltype in (Conv, CrossCor, DepthwiseConv)
+      l_sym = ltype(kernel, 2 => 2; pad = pad_n, pad_mode)
+      l_exp = l_sym isa CrossCor ?
+        CrossCor(l_sym.weight, l_sym.bias, l_sym.σ; pad = pad_2n, pad_mode) :
+        Conv(l_sym.weight, l_sym.bias, l_sym.σ; groups = l_sym.groups, pad = pad_2n, pad_mode)
+      @test l_sym.pad == pad_n
+      @test l_sym(x) ≈ l_exp(x)
+    end
+  end
+
+  # Verify gradients with symmetric N-tuple pad
+  x2 = randn(Float32, 4, 4, 2, 1)
+  for pad_mode in (:circular, :reflect, :replicate, :symmetric)
+    l = Conv((3, 3), 2 => 2; pad = (1, 2), pad_mode)
+    test_gradients(l, x2)
+  end
+  test_gradients(Conv((3,), 2 => 2; pad = (1,), pad_mode = :reflect), randn(Float32, 5, 2, 1))
+end
+
 @testset "pad_mode validation & show" begin
   @test_throws ArgumentError Conv((3,3), 1=>1; pad_mode=:bogus)
   @test_throws ArgumentError Conv((3,3), 1=>1; pad_mode="reflect")
   @test occursin("pad_mode=:circular", repr(Conv((3,3), 1=>1; pad=1, pad_mode=:circular)))
   @test !occursin("pad_mode", repr(Conv((3,3), 1=>1; pad=1)))  # default :zeros is hidden
   @test Flux.f16(Conv((3,3), 1=>1; pad_mode=:reflect)).pad_mode === :reflect  # survives fmap
+  # the mode is also in the type, for the forward pass to dispatch on
+  for ltype in (Conv, CrossCor)
+    @test typeof(ltype((3,3), 1=>1; pad_mode=:reflect)) != typeof(ltype((3,3), 1=>1))
+  end
 end
 
 @testset "Depthwise Conv" begin
@@ -456,4 +488,11 @@ end
   c3 = ConvTranspose((3,), 2=>4, relu)
   @test c3(x) isa Array{Float32, 3}
   @test (@inferred c3(x); true)
+end
+
+@testset "type stability, $ltype $(nd)D (#2926)" for ltype in (Conv, CrossCor, ConvTranspose), nd in (1, 2, 3)
+  x = rand(Float32, ntuple(_ -> 4, nd)..., 2, 1)
+  l = ltype(ntuple(_ -> 3, nd), 2 => 2, relu; pad = 1)
+  @test @inferred(l(x)) isa Array{Float32, nd + 2}
+  @test @inferred(Chain(l, l)(x)) isa Array{Float32, nd + 2}
 end

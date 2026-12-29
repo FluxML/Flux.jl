@@ -195,6 +195,9 @@ end
   @test m1.bias ≈ m2.bias
 end
 
+const FAKE_USED_MEMORY = Ref(0)
+Flux.Train._used_memory(::Type{Val{:fake}}) = FAKE_USED_MEMORY[]
+
 @testset "paced GC" begin
   T = Flux.Train
   gpu = Flux.CUDADevice   # the pacer only looks at the device type, so no GPU is needed
@@ -231,6 +234,24 @@ end
     @test T._step_types(loss, AutoZygote(), m, (x,), opt) in T.STEP_TYPES
   end
 
+  @testset "`:auto` collects when the garbage takes too much device memory" begin
+    auto = T.AutoGCPacer(Val{:fake})
+    auto.t_step, auto.t_gc, auto.interval = 1e-4, 1.0, 1000   # by time alone, no GC for long
+    function collects(used)
+      FAKE_USED_MEMORY[] = used
+      n = T.GC_COUNT[]
+      T.maybe_gc!(auto, 1e-4, seen)
+      return T.GC_COUNT[] > n
+    end
+    G = T.GC_GARBAGE
+    @test !collects(5G)   # the first step sets the reference
+    @test !collects(6G - 1)
+    @test collects(6G)
+    @test !collects(6G)   # a new reference
+    @test collects(7G)
+    @test T._used_memory(Flux.CPUDevice) === nothing   # only the time counts there
+  end
+
   @testset "a collection by any pacer restarts the count" begin
     a, b = T.FixedGCPacer(2), T.FixedGCPacer(2)
     T.maybe_gc!(b, 0.0, seen)
@@ -247,6 +268,7 @@ end
     w1, w2 = rand(2), rand(2)   # stand for the first parameters of two models
     pacer1 = T._step_pacer(w1, gpu, :auto)
     @test pacer1 isa T.AutoGCPacer
+    @test pacer1.devtype === gpu
     @test T._step_pacer(w1, gpu, :auto) === pacer1
     @test T._step_pacer(w2, gpu, :auto) !== pacer1
     @test T._step_pacer(w1, gpu, 3) isa T.FixedGCPacer

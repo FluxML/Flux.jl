@@ -626,7 +626,9 @@ function WeightNorm(layer::L, which::Symbol = :weight; dims = -1) where L
     WeightNorm(layer, g, which, d)
 end
 
-(w::WeightNorm)(x) = reparametrize(w)(x)
+(w::WeightNorm)(x...; kw...) = reparametrize(w)(x...; kw...)
+
+initialstates(w::WeightNorm) = initialstates(w.layer)
 
 """
     reparametrize(wn::WeightNorm)

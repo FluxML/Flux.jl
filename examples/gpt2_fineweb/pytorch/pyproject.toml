@@ -6,14 +6,14 @@ requires-python = ">=3.11"
 dependencies = [
     "torch>=2.14",
     "numpy",
-    "tokenizers",
+    "tokenizers<1",   # 1.0 reworks the API (no `Tokenizer.encode`)
     "datasets>=5.1",
 ]
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu130" }
+torch = { index = "pytorch-cu132" }
 
 [[tool.uv.index]]
-name = "pytorch-cu130"
-url = "https://download.pytorch.org/whl/cu130"
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true

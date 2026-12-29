@@ -60,5 +60,30 @@ end
     @test Flux.cpu(em) === em
     @test Flux.gpu(em) === em
   end
+
+  @testset "Duplicated forwarding of keyword arguments (#2930)" begin
+    attn = Attention(8; nheads = 2)
+    x = randn(Float32, 8, 4, 2)
+    dup = Flux.EnzymeCore.Duplicated(attn, deepcopy(attn))
+    @test dup(x) == attn(x)
+    @test dup(x; is_causal = true) == attn(x; is_causal = true)
+    mask = trues(4, 4, 2, 2)
+    mask[4, :, :, :] .= false
+    @test dup(x; mask) == attn(x; mask)
+    @test_throws ErrorException Zygote.gradient(m -> sum(m(x; is_causal = true)), dup)
+
+    struct KwLayer2930{D}
+      d::D
+    end
+    Flux.@layer KwLayer2930
+    (m::KwLayer2930)(x; scale = 1.0f0, offset = 0.0f0) = m.d(x) .* scale .+ offset
+
+    kwm = KwLayer2930(Dense(4 => 3))
+    xk = randn(Float32, 4, 2)
+    dupk = Flux.EnzymeCore.Duplicated(kwm, deepcopy(kwm))
+    @test dupk(xk) == kwm(xk)
+    @test dupk(xk; scale = 2.0f0, offset = -1.0f0) == kwm(xk; scale = 2.0f0, offset = -1.0f0)
+    @test_throws ErrorException Zygote.gradient(m -> sum(m(xk; scale = 2.0f0)), dupk)
+  end
 end
 

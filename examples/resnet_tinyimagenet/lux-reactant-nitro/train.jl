@@ -8,7 +8,7 @@
 # Read when Reactant initializes: hides the INFO logs of XLA's autotuning.
 get!(ENV, "TF_CPP_MIN_LOG_LEVEL", "1")
 
-include("../data.jl")   # loads HuggingFaceDatasets before Lux, see there
+include("../data.jl")
 
 using Printf
 using ArgParse

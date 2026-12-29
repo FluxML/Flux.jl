@@ -22,9 +22,10 @@ Flux.train!(loss, model, data, opt; caching_allocator = false, gc_interval = :au
 dead GPU buffers are otherwise only reclaimed by the GC, which rarely fires on its own (the
 `CuArray` wrappers are tiny on the CPU heap), so reserved memory creeps up (#2523); a paced
 GC bounds that growth at a fraction of the cost of collecting every step. `gc_interval = :auto`
-picks the cadence from wall-clock timing alone (no GPU/backend queries, so it works on any
-backend): a compute-bound step hides an incremental GC, so it collects every step and keeps
-memory minimal; a cheap step collects rarely, holding the amortized GC cost near ~2%.
+picks the cadence from wall-clock timing, on any backend: a compute-bound step hides an
+incremental GC, so it collects every step and keeps memory minimal; a cheap step collects rarely,
+holding the amortized GC cost near ~2%. On NVIDIA GPUs it also collects once the steps have left
+256 MiB of garbage.
 
 `benchmark.jl` compares five policies — `cache on`, `cache off`, `cache off + gc/1`,
 `cache off + gc/4`, `cache off + gc/auto` — across a range of models (the minimal MLP from
@@ -50,17 +51,17 @@ measured run — no sampling, so the mid-step peak is captured exactly.
 
 ## Sample output (RTX 5090)
 
-Small-footprint model — the cache wins (flat memory at no time cost); paced GC bounds memory
-too but costs time on a cheap step:
+Small-footprint model — the cache is the fastest; `gc/auto` takes as long as no GC at all, with
+a fraction of the memory, while a GC every few steps costs time on a cheap step:
 
 ```
 ● Deep MLP, batch 256
   config                  time/epoch       peak used   peak reserved
-  cache on                  15.89 ms     431.498 MiB     448.000 MiB
-  cache off                 16.31 ms      16.684 GiB      16.719 GiB
-  cache off + gc/1          52.76 ms      91.040 MiB      96.000 MiB
-  cache off + gc/4          23.72 ms     176.093 MiB     192.000 MiB
-  cache off + gc/auto       16.03 ms     924.560 MiB     928.000 MiB
+  cache on                  10.56 ms       1.172 GiB       1.219 GiB
+  cache off                 12.65 ms      15.360 GiB      15.375 GiB
+  cache off + gc/1          25.99 ms      90.539 MiB      96.000 MiB
+  cache off + gc/4          15.09 ms     140.069 MiB     160.000 MiB
+  cache off + gc/auto       12.60 ms     420.738 MiB     448.000 MiB
 ```
 
 Deep conv net — time is identical across policies (compute-bound, so the GC is hidden), and
@@ -89,15 +90,15 @@ buffers are freed back to the pool, which keeps them reserved for cheap reuse.
 
 **Takeaway.** The right policy is workload-dependent:
 
-- **Small / cheap steps (MLPs, #2523):** keep the cache on. It holds memory flat at no time
-  cost; paced GC bounds memory too but its cost is a large fraction of a cheap step.
+- **Small / cheap steps (MLPs, #2523):** the cache is the fastest, and `gc_interval = :auto` uses
+  less memory. A GC every step is a large fraction of the cost of a cheap step.
 - **Allocation-heavy, compute-bound models (conv nets):** use `caching_allocator = false,
   gc_interval = 1`. The step is compute-bound, so the per-step GC is fully hidden (same
   time/epoch), while the cache's per-step pinning inflates peak used ~2.8× (8.4 → 23.2 GiB here).
   A fixed `gc_interval = 4` is not enough for this model — one big step already fills memory —
   so pace the GC to the per-step allocation size.
 - **Don't want to choose?** `caching_allocator = false, gc_interval = :auto` derives the cadence
-  from step timing: it matches `gc/1`'s memory on the conv net and cache-off's speed on the
-  MLPs, with no per-model tuning and no backend-specific code. It errs toward speed on medium
-  steps (the Deep MLP sits at ~0.9 GiB rather than `gc/4`'s 0.18 GiB), so pick a fixed
+  from step timing and memory use: it matches `gc/1`'s memory on the conv net and cache-off's
+  speed on the MLPs, with no per-model tuning. On fast steps it lets up to 256 MiB of garbage
+  build up (the Deep MLP sits at ~0.4 GiB rather than `gc/4`'s 0.16 GiB), so pick a fixed
   `gc_interval` when you want the tightest possible memory on such a model.

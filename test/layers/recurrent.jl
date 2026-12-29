@@ -390,6 +390,45 @@ end
             @test rec(x)[2][2] ≈ rnn(x)[2][2]
         end
     end
+
+    @testset "Functors.functor preserves return_state" begin
+        for cell in [RNNCell(2 => 3), LSTMCell(2 => 3), GRUCell(2 => 3), GRUv3Cell(2 => 3)]
+            for return_state in (false, true)
+                rec = Recurrence(cell; return_state)
+
+                ps1, re1 = Functors.functor(rec)
+                @test re1(ps1) isa Recurrence{return_state}
+                ps2, re2 = Functors.functor(typeof(rec), rec)
+                @test re2(ps2) isa Recurrence{return_state}
+
+                rec_fmap = Functors.fmap(identity, rec)
+                @test rec_fmap isa Recurrence{return_state}
+
+                rec64 = f64(rec)
+                @test rec64 isa Recurrence{return_state}
+                @test f32(rec64) isa Recurrence{return_state}
+                out64 = rec64(Float64.(x))
+                if return_state
+                    @test out64 isa Tuple
+                    @test size(out64[1]) == (3, 3, 4)
+                else
+                    @test out64 isa Array{Float64, 3}
+                    @test size(out64) == (3, 3, 4)
+                end
+
+                flat, re = Flux.destructure(rec)
+                @test re(flat) isa Recurrence{return_state}
+            end
+
+            rec = Recurrence(cell; return_state = true)
+            opt = Flux.setup(Adam(), rec)
+            grad = Flux.gradient(m -> sum(first(m(x))), rec)[1]
+            _, rec_upd = Flux.update!(opt, rec, grad)
+            @test rec_upd isa Recurrence{true}
+            y_upd, state_upd = rec_upd(x)
+            @test size(y_upd) == (3, 3, 4)
+        end
+    end
 end
 
 @testset "sequence of length 0" begin
@@ -467,5 +506,40 @@ end
         @inferred rnn(rand(Float32, 2, 5, 4))
         @inferred rnn(rand(Float32, 2, 5))
         @inferred Recurrence(rnn.cell)(rand(Float32, 2, 5, 4))
+    end
+end
+
+@testset "NNlib.scan integration (#2876)" begin
+    @test !isdefined(Flux, :scan)
+    x2 = randn(Float32, 2, 3)
+    x3 = randn(Float32, 2, 3, 4)
+    x_single = randn(Float32, 2, 1, 4)
+    x_empty = randn(Float32, 2, 0, 4)
+
+    for (rnn, rnn_state) in [
+        (RNN(2 => 3), RNN(2 => 3; return_state = true)),
+        (LSTM(2 => 3), LSTM(2 => 3; return_state = true)),
+        (GRU(2 => 3), GRU(2 => 3; return_state = true)),
+        (GRUv3(2 => 3), GRUv3(2 => 3; return_state = true)),
+        (Recurrence(RNNCell(2 => 3)), Recurrence(RNNCell(2 => 3); return_state = true)),
+    ]
+        st0 = Flux.initialstates(rnn)
+        ci = only(Base.code_lowered(rnn, Tuple{typeof(x3), typeof(st0)}))
+        @test any(stmt -> occursin("scan", string(stmt)), ci.code)
+
+        @test rnn(x2) ≈ first(NNlib.scan(rnn.cell, x2, st0; dims = 2))
+        @test rnn(x3) ≈ first(NNlib.scan(rnn.cell, x3, st0; dims = 2))
+
+        y_rs, st_rs = rnn_state(x3, st0)
+        y_nn, st_nn = NNlib.scan(rnn_state.cell, x3, st0; dims = 2)
+        @test y_rs ≈ y_nn
+        if st_rs isa Tuple
+            @test all(a ≈ b for (a, b) in zip(st_rs, st_nn))
+        else
+            @test st_rs ≈ st_nn
+        end
+
+        @test size(rnn(x_single)) == (3, 1, 4)
+        @test size(rnn(x_empty)) == (3, 0, 4)  # empty sequences are handled by Flux, see #2822
     end
 end

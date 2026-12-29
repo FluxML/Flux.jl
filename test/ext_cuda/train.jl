@@ -16,6 +16,18 @@ gpu_trainstep_gc_testsuite(gpu_device(force=true))
     Flux.trainstep!(loss, model, (x, y), opt; gc_interval = 1)
   end
   @test CUDA.used_memory() - used < 3 * step
+
+  # `:auto` collects when the garbage takes too much memory, even if the steps are too fast for a GC.
+  T = Flux.Train
+  Flux.trainstep!(loss, model, (x, y), opt)
+  pacer = T.STEP_PACERS[objectid(model[1].weight)][2]
+  pacer.t_step, pacer.t_gc, pacer.interval = 1e-4, 1.0, 1000
+  n = T.GC_COUNT[]
+  for _ in 1:cld(4 * T.GC_GARBAGE, step)
+    pacer.t_step = 1e-4
+    Flux.trainstep!(loss, model, (x, y), opt)
+  end
+  @test T.GC_COUNT[] > n
 end
 
 @testset "train! and trainstep! mark NVTX ranges" begin

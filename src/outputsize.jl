@@ -2,6 +2,7 @@ module NilNumber
 
 using NNlib
 import Random
+import SpecialFunctions
 
 """
     nil = Nil()
@@ -26,13 +27,40 @@ Base.float(::Type{Nil}) = Nil
 for f in [:copy, :zero, :one, :oneunit,
           :+, :-, :abs, :abs2, :inv,
           :exp, :expm1, :log, :log1p, :log2, :log10,
-          :sqrt, :tanh, :conj]
+          :sqrt, :cbrt, :exp2, :exp10, :conj,
+          :sin, :cos, :tan, :asin, :acos, :atan,
+          :sinh, :cosh, :tanh, :asinh, :acosh, :atanh,
+          :sinpi, :cospi, :sinc]
   @eval Base.$f(::Nil) = nil
 end
 
-for f in [:+, :-, :*, :/, :^, :mod, :div, :rem]
+# These would also go through `float(x)`, and some of them recurse until a StackOverflowError
+for f in [:tanpi, :sind, :cosd, :tand, :secd, :cscd, :cotd, :deg2rad, :rad2deg, :angle]
+  @eval Base.$f(::Nil) = nil
+end
+# `floor`, `ceil`, `trunc` and `round` all call this method
+Base.round(::Nil, ::RoundingMode) = nil
+
+# The fallbacks `f(x::Real) = f(float(x))` don't work, since `float(nil)` is still `nil`, see #2588
+for f in [:erf, :erfc, :erfcx, :erfi, :erfinv, :erfcinv, :logerfc, :logerfcx, :dawson,
+          :gamma, :loggamma, :digamma, :trigamma, :invdigamma,
+          :sinint, :cosint, :expint, :expintx, :expinti,
+          :besselj0, :besselj1, :bessely0, :bessely1, :jinc]
+  @eval SpecialFunctions.$f(::Nil) = nil
+end
+
+for f in [:+, :-, :*, :/, :^, :mod, :div, :rem, :atan, :hypot, :fld, :cld]
   @eval Base.$f(::Nil, ::Nil) = nil
 end
+# With a Nil and a number, these don't promote to two Nils, so they need their own methods
+for f in [:fld, :cld]
+  @eval Base.$f(::Nil, ::Real) = nil
+  @eval Base.$f(::Real, ::Nil) = nil
+end
+# not `Real` for `hypot`, which would be ambiguous with ForwardDiff's `hypot(::Dual, ::Real)`
+Base.hypot(::Nil, ::Union{AbstractFloat, Integer}) = nil
+Base.hypot(::Union{AbstractFloat, Integer}, ::Nil) = nil
+Base.fma(::Nil, ::Nil, ::Nil) = nil
 
 Base.:<(::Nil, ::Nil) = true
 Base.:<=(::Nil, ::Nil) = true
@@ -205,7 +233,8 @@ for input of the given `size`.
 
 The unknown sizes are usually the second-last dimension of that layer's input,
 which Flux regards as the channel dimension.
-(A few layers, `Dense` & [`LayerNorm`](@ref), instead always use the first dimension.)
+(A few layers, `Dense`, [`Scale`](@ref), [`LayerNorm`](@ref), [`Attention`](@ref),
+and the recurrent layers and cells such as [`LSTM`](@ref), instead always use the first dimension.)
 The underscore may appear as an argument of a layer, or inside a `=>`.
 It may be used in further calculations, such as `Dense(_ => _÷4)`.
 
@@ -309,7 +338,12 @@ autosizefor(::Type{<:Embedding}, x::AbstractArray) = throw(ArgumentError(
 autosizefor(::Type{<:EmbeddingBag}, x::AbstractArray) = throw(ArgumentError(
   "@autosize cannot infer the `_` in `EmbeddingBag(_ => out)`, as this is the vocabulary size, not a size of the input"))
 autosizefor(::Type{<:LayerNorm}, x::AbstractArray) = size(x, 1)
+autosizefor(::Type{<:Scale}, x::AbstractArray) = size(x, 1)
 autosizefor(::Type{<:Attention}, x::AbstractArray) = size(x, 1)
+# Recurrent layers take `(in, len)` or `(in, len, batch_size)`, so the 2nd-last dimension
+# may be the sequence length. The cells take `(in,)` or `(in, batch_size)`.
+autosizefor(::Type{<:Union{RNN, LSTM, GRU, GRUv3, RNNCell, LSTMCell, GRUCell, GRUv3Cell}}, x::AbstractArray) =
+  size(x, 1)
 
 _replaceunderscore(e, s) = e === :_ ? s : e
 _replaceunderscore(ex::Expr, s) = Expr(ex.head, map(a -> _replaceunderscore(a, s), ex.args)...)
@@ -320,12 +354,25 @@ mutable struct LazyLayer
   layer
 end
 
-function (l::LazyLayer)(x::AbstractArray, ys::AbstractArray...)
+# The extra arguments may not be arrays, e.g. the `(h, c)` state of an `LSTMCell`.
+function (l::LazyLayer)(x::AbstractArray, ys...)
   l.layer === nothing || return l.layer(x, ys...)
   made = l.make(x)  # for something like `Bilinear((_,__) => 7)`, perhaps need `make(xy...)`, later.
   y = made(x, ys...)
   l.layer = made  # mutate after we know that call worked
   return y
+end
+
+# Inside `@autosize`, a cell whose constructor contains `_` is a `LazyLayer` until it is called.
+# `Recurrence` asks its cell for the initial state before calling it, so build the cell first,
+# from one time step of the sequence, which is the input the cell itself receives.
+function _recurrence_initialstates(cell::LazyLayer, x::AbstractArray)
+  made = cell.layer
+  if made === nothing
+    made = cell.make(first(eachslice(x, dims = 2)))
+    cell.layer = made
+  end
+  return initialstates(made)
 end
 
 function striplazy(m)

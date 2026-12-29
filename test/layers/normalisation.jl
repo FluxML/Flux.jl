@@ -632,3 +632,70 @@ end
   Flux.update!(opt, wn, grad)
   @test wn.g != g_before
 end
+
+@testset "WeightNorm with multi-arg, kwargs, and Recurrence" begin
+  # https://github.com/FluxML/Flux.jl/issues/2934
+  @testset "Bilinear" begin
+    b = Flux.Bilinear((3, 4) => 5)
+    wb = WeightNorm(b)
+    x1 = randn(Float32, 3, 2)
+    x2 = randn(Float32, 4, 2)
+
+    @test wb(x1, x2) ≈ b(x1, x2)
+    @test wb((x1, x2)) ≈ b(x1, x2)
+
+    g = gradient(m -> sum(abs2, m(x1, x2)), wb)[1]
+    @test g.g !== nothing && all(isfinite, g.g)
+    @test g.layer.weight !== nothing && all(isfinite, g.layer.weight)
+    @test g.layer.bias !== nothing && all(isfinite, g.layer.bias)
+  end
+
+  @testset "Recurrent cells and Recurrence: $Cell" for Cell in (RNNCell, LSTMCell, GRUCell, GRUv3Cell)
+    cell = Cell(3 => 5)
+    wcell = WeightNorm(cell, :Wi)
+    x = randn(Float32, 3, 2)
+    seq = randn(Float32, 3, 4, 2)
+
+    s0 = Flux.initialstates(cell)
+    @test Flux.initialstates(wcell) == s0
+
+    y, s1 = wcell(x, s0)
+    y0, s0_1 = cell(x, s0)
+    @test y ≈ y0
+    if s1 isa Tuple
+      @test all(a ≈ b for (a, b) in zip(s1, s0_1))
+    else
+      @test s1 ≈ s0_1
+    end
+
+    rnn = Recurrence(wcell)
+    rnn0 = Recurrence(cell)
+    @test rnn(seq) ≈ rnn0(seq)
+    @test rnn(seq, s0) ≈ rnn0(seq, s0)
+    @test Flux.remove_weight_norms(rnn)(seq) ≈ rnn(seq)
+
+    g = gradient(m -> sum(abs2, m(seq)), rnn)[1]
+    @test g.cell.g !== nothing && all(isfinite, g.cell.g)
+    @test g.cell.layer.Wi !== nothing && all(isfinite, g.cell.layer.Wi)
+  end
+
+  @testset "keyword arguments" begin
+    struct WeightNormKwLayer{W}
+      weight::W
+    end
+    Flux.@layer WeightNormKwLayer
+    (m::WeightNormKwLayer)(x; gain::Float32 = 1.0f0) = gain .* (m.weight * x)
+
+    layer = WeightNormKwLayer(randn(Float32, 4, 3))
+    wn = WeightNorm(layer)
+    x = randn(Float32, 3, 2)
+
+    @test wn(x) ≈ layer(x)
+    @test wn(x; gain = 2.0f0) ≈ layer(x; gain = 2.0f0)
+
+    g1 = gradient(m -> sum(abs2, m(x; gain = 1.0f0)), wn)[1]
+    g2 = gradient(m -> sum(abs2, m(x; gain = 2.0f0)), wn)[1]
+    @test g2.g ≈ 4 .* g1.g
+    @test g2.layer.weight ≈ 4 .* g1.layer.weight
+  end
+end

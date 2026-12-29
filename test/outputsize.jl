@@ -211,6 +211,39 @@ end
   @test size(m[3].weight) == (3, 3, 8, 4)
 end
 
+@testset "activation functions" begin
+  @testset "$f" for f in NNlib.ACTIVATIONS
+    @test outputsize(Dense(3 => 4, getfield(NNlib, f)), (3, 1)) == (4, 1)
+  end
+
+  # functions from Base and SpecialFunctions, see #2588
+  SF = Flux.NilNumber.SpecialFunctions
+  @testset "$f" for f in [sin, cos, atan, sinh, cbrt, exp2, sinc,
+                          SF.erf, SF.erfc, SF.erfcx, SF.loggamma, SF.digamma, SF.expint, SF.besselj0]
+    @test outputsize(Dense(3 => 4, f), (3, 1)) == (4, 1)
+  end
+
+  m = @autosize (3, 1) Chain(Dense(_ => 4, gelu_erf), Dense(_ => 5, x -> x + sin(x)^2), Dense(_ => 2))
+  @test size(m[3].weight) == (2, 5)
+
+  # these went through `float(x)` and failed, some with a StackOverflowError
+  @testset "$f" for f in [tanpi, sind, cosd, tand, secd, cscd, cotd, deg2rad, rad2deg, angle,
+                          floor, ceil, trunc, round]
+    @test outputsize(Dense(3 => 4, f), (3, 1)) == (4, 1)
+  end
+  @testset "$f" for f in [atan, hypot, fld, cld]
+    @test f(Flux.nil, Flux.nil) === Flux.nil
+    @test outputsize(Chain(Dense(3 => 4), x -> f.(x, x)), (3, 1)) == (4, 1)
+  end
+  @testset "$f with a number" for f in [atan, fld, cld, hypot]
+    @test f(Flux.nil, 2.0f0) === f(1, Flux.nil) === Flux.nil
+    @test outputsize(Chain(Dense(3 => 4), x -> f.(x, 2)), (3, 1)) == (4, 1)
+  end
+  @test fma(Flux.nil, 2.0f0, Flux.nil) === Flux.nil
+  m = @autosize (3, 1) Chain(Dense(_ => 4), x -> atan.(x, 1), x -> round.(x), Dense(_ => 2))
+  @test size(m[4].weight) == (2, 4)
+end
+
 @testset "normalisation" begin
   m = Dropout(0.1)
   @test outputsize(m, (10, 10)) == (10, 10)
@@ -299,6 +332,29 @@ end
   m = @autosize (3, 4, 5) LayerNorm(_)
   @test rand(3, 6, 7) |> m |> size == (3, 6, 7)
 
+  # so does Scale, as its docstring says:
+  m = @autosize (3, 4, 5) Flux.Scale(_)
+  @test m.scale |> size == (3,)
+  @test rand(3, 6, 7) |> m |> size == (3, 6, 7)
+
+  # recurrent layers take (in, len, batch_size), so they go by the first dimension, not the length:
+  for R in (RNN, LSTM, GRU, GRUv3)
+    m = @autosize (3, 10, 4) R(_ => 5)
+    @test m.cell.Wi |> size |> last == 3
+    @test rand(Float32, 3, 10, 4) |> m |> size == (5, 10, 4)
+    m = @autosize (3, 10) R(_ => 5)  # unbatched (in, len)
+    @test m.cell.Wi |> size |> last == 3
+  end
+  m = @autosize (3, 10, 4) Chain(Dense(_ => 8), LSTM(_ => 16), Dense(_ => 2))
+  @test m[2].cell.Wi |> size |> last == 8
+  @test rand(Float32, 3, 10, 4) |> m |> size == (2, 10, 4)
+  m = @autosize (3, 10, 4) Chain(RNN(_ => 6; return_state = true), first, GRU(_ => 2))
+  @test m[3].cell.Wi |> size |> last == 6
+  for C in (RNNCell, LSTMCell, GRUCell, GRUv3Cell)
+    m = @autosize (3, 4) C(_ => 5)
+    @test m.Wi |> size |> last == 3
+  end
+
   m = @autosize (3, 3, 10) LayerNorm(_, _)  # does not check that sizes match
   @test rand(3, 3, 10) |> m |> size == (3, 3, 10)
   
@@ -355,6 +411,74 @@ end
   
   # Can't let |> gpu act before the arrays are materialized... so it's an error: 
   @test_throws ErrorException @eval @autosize (1,2,3) Dense(_=>2) |> f64
+end
+
+# A user-defined recurrent cell, for the `Recurrence` tests below.
+struct AutosizeTestCell
+  W::Matrix{Float32}
+end
+AutosizeTestCell((in, out)::Pair{<:Integer,<:Integer}) = AutosizeTestCell(randn(Float32, out, in))
+Flux.initialstates(c::AutosizeTestCell) = zeros(Float32, size(c.W, 1))
+function (c::AutosizeTestCell)(x::AbstractVecOrMat, h)
+  h′ = tanh.(c.W * x .+ h)
+  return h′, h′
+end
+
+@testset "autosize with Recurrence" begin
+  # `Recurrence` asks its cell for the initial state before calling it, while inside `@autosize`
+  # a cell with `_` is still a `LazyLayer`.
+  x = randn(Float32, 3, 10, 4)  # (in, len, batch)
+  m = @autosize (3, 10, 4) Recurrence(RNNCell(_ => 5))
+  @test m isa Recurrence
+  @test m.cell isa RNNCell
+  @test size(m.cell.Wi) == (5, 3)
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10, 4) Recurrence(GRUCell(_ => 5))
+  @test m.cell isa GRUCell
+  @test size(m.cell.Wi) == (15, 3)
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10, 4) Recurrence(GRUv3Cell(_ => 5))
+  @test m.cell isa GRUv3Cell
+  @test size(m.cell.Wi, 2) == 3
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10, 4) Recurrence(LSTMCell(_ => 5))  # the state is a tuple `(h, c)`
+  @test m.cell isa LSTMCell
+  @test size(m.cell.Wi, 2) == 3
+  @test size(m(x)) == (5, 10, 4)
+
+  m = @autosize (3, 10) Recurrence(RNNCell(_ => 5))  # unbatched
+  @test size(m.cell.Wi, 2) == 3
+  @test size(m(x[:, :, 1])) == (5, 10)
+
+  m = @autosize (3, 10, 4) Chain(Dense(_ => 6), Recurrence(GRUCell(_ => 5)), x -> x[:, end, :], Dense(_ => 2))
+  @test m[2].cell isa GRUCell
+  @test size(m[2].cell.Wi, 2) == 6
+  @test size(m(x)) == (2, 4)
+
+  m = @autosize (3, 10, 4) SkipConnection(Recurrence(RNNCell(_ => 3)), +)
+  @test m.layers.cell isa RNNCell
+  @test size(m(x)) == (3, 10, 4)
+
+  m = @autosize (3, 10, 4) Parallel(vcat, Recurrence(RNNCell(_ => 5)), Recurrence(LSTMCell(_ => 2)))
+  @test size(m(x)) == (7, 10, 4)
+
+  # a custom cell, constructed from `in => out`
+  m = @autosize (3, 10, 4) Recurrence(AutosizeTestCell(_ => 5))
+  @test m.cell isa AutosizeTestCell
+  @test size(m(x)) == (5, 10, 4)
+
+  # a lazy cell that is already built is used as it is
+  l = Flux.LazyLayer("RNNCell(_ => 5)", x -> RNNCell(Flux.autosizefor(RNNCell, x) => 5), RNNCell(3 => 5))
+  @test size(Recurrence(l)(x)) == (5, 10, 4)
+
+  # gradients flow through a model built this way
+  m = @autosize (3, 10, 4) Recurrence(LSTMCell(_ => 5))
+  g = gradient(m -> sum(abs2, m(x)), m)[1]
+  @test size(g.cell.Wi) == size(m.cell.Wi)
+  @test !all(iszero, g.cell.Wi)
 end
 
 @testset "type matching" begin

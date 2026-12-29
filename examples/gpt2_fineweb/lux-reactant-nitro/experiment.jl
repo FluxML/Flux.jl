@@ -2,8 +2,6 @@
 # experiment is a struct plus hooks; the training loop, the compiled programs, the schedules and the
 # checkpoints are Nitro's. train.jl runs it, and hellaswag.jl scores it.
 
-using PythonCall   # before Lux, see ../flux-reactant/train.jl
-
 using Random
 using Lux, ReactantNitro, Optimisers
 using Reactant

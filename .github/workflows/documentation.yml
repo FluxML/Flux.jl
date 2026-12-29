@@ -40,8 +40,8 @@ jobs:
         if: matrix.tutorial == 'image_classification'
         uses: actions/cache@v6
         with:
-          path: ~/.julia/datadeps/FashionMNIST
-          key: fashionmnist-data-v1
+          path: ~/.cache/huggingface
+          key: fashionmnist-data-v2
       - name: Get Julia version
         id: julia-version
         run: echo "version=$(julia --version)" >> "$GITHUB_OUTPUT"
@@ -57,6 +57,11 @@ jobs:
           julia --project=tutorials/${{ matrix.tutorial }} -e '
             using Pkg
             Pkg.instantiate()
+            # Loading a dataset starts a Python helper process that inherits the output pipe. If
+            # that happens while Literate captures the output, Literate waits for it forever.
+            preload = "${{ matrix.tutorial }}" == "image_classification"
+            preload && @eval using HuggingFaceDatasets
+            preload && load_dataset("zalando-datasets/fashion_mnist")
             using Literate
             Literate.markdown("tutorials/${{ matrix.tutorial }}.jl", "docs/tutorial-artifacts/${{ matrix.tutorial }}";
               execute=true, flavor=Literate.CommonMarkFlavor())

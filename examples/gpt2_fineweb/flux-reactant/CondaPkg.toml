@@ -1,0 +1,4 @@
+# HuggingFaceTokenizers.jl 0.1.1 calls APIs that tokenizers 1.0 removed:
+# https://github.com/MurrellGroup/HuggingFaceTokenizers.jl/issues/23
+[deps]
+tokenizers = "<1"

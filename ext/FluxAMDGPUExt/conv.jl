@@ -1,6 +1,6 @@
 function Flux.conv_dims(c::Conv, x::T) where T <: ROCArray
     DenseConvDims(
-        x, c.weight; stride=c.stride, padding=c.pad,
+        x, c.weight; stride=c.stride, padding=Flux._kernel_pad(Flux._pad_mode(c), c.pad),
         dilation=c.dilation, groups=c.groups, flipkernel=true)
 end
 

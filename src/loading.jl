@@ -183,16 +183,6 @@ julia> Flux.state(BatchNorm(1))  # contains non-trainable arrays μ, σ²
 (λ = (), β = Float32[0.0], γ = Float32[1.0], μ = Float32[0.0], σ² = Float32[1.0], ϵ = 1.0f-5, momentum = 0.1f0, affine = true, track_stats = true, active = nothing, chs = 1)
 ```
 
-## Save and load with BSON
-
-```julia-repl
-julia> using BSON
-
-julia> BSON.@save "checkpoint.bson" model_state = s
-
-julia> Flux.loadmodel!(m2, BSON.load("checkpoint.bson")[:model_state])
-```
-
 ## Save and load with JLD2
 
 ```julia-repl

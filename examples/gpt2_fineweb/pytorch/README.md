@@ -9,19 +9,19 @@ same presets, model, initialization, optimizer, schedule, evaluation and log for
 be compared on the same GPU and the same tokens.
 
 Two choices follow Flux rather than build-nanogpt: gradients are clipped per parameter (Flux's
-`ClipNorm`) instead of by their global norm, and `--attn math` selects materialized attention —
-what Flux runs under Reactant — instead of flash attention, for a like-for-like comparison.
+`ClipNorm`) instead of by their global norm, and `--attn math` selects materialized attention
+instead of flash attention.
 
 ## Running
 
 ```console
 $ cd examples/gpt2_fineweb/pytorch
-$ uv sync                                     # torch (CUDA 13.0 wheels), tokenizers, datasets
+$ uv sync                                     # torch (CUDA 13.2 wheels), tokenizers, datasets
 $ uv run python train_gpt2.py --preset tinystories
 $ uv run python train_gpt2.py --preset fineweb --attn math --steps 200 --eval-every 0 --hellaswag-every 0
 ```
 
-`torch` comes from the CUDA 13.0 wheel index (`cu130`), which needs an NVIDIA driver supporting
+`torch` comes from the CUDA 13.2 wheel index (`cu132`), which needs an NVIDIA driver supporting
 CUDA 13; drop the `[tool.uv.sources]` / `[[tool.uv.index]]` blocks from `pyproject.toml` to use the
 default wheels. The options mirror the Flux script's (`--batchsize`, `--steps`, `--lr`,
 `--eval-every`, `--hellaswag-every`, `--precision {bf16,tf32,f32}`, `--peak-tflops`), plus `--attn`
@@ -36,9 +36,8 @@ The [shared comparison](../README.md#performance) records timings and allocator 
 for GPT-2 124M on the RTX 5090, using eight optimizer steps with micro-batches of 16 and gradient
 accumulation to 2^19 tokens per step.
 
-`--attn math` materializes the attention matrix, as Flux does under Reactant
-([Reactant.jl#3510](https://github.com/EnzymeAD/Reactant.jl/issues/3510)); `--attn flash` uses fused
-attention, as Flux does on CUDA.jl. PyTorch keeps the model parameters in `Float32` and uses
+`--attn math` materializes the attention matrix; `--attn flash` uses fused attention, as the
+three Julia versions do. PyTorch keeps the model parameters in `Float32` and uses
 bfloat16 autocast. Flux uses bfloat16 weights with `Float32` LayerNorm parameters and master
 weights, so the precision policies differ.
 

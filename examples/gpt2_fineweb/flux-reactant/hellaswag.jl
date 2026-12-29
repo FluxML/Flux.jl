@@ -4,7 +4,6 @@
 
 if abspath(PROGRAM_FILE) == @__FILE__
     get!(ENV, "TF_CPP_MIN_LOG_LEVEL", "1")
-    using PythonCall   # before Flux, see train.jl
     include("model.jl")
     include("data.jl")
     using Reactant

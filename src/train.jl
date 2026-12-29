@@ -126,8 +126,14 @@ end
 const GC_HIDE_S = 5e-3
 const GC_OVERHEAD = 0.02
 
-# Adaptive cadence driven by wall-clock timing only (no GPU/backend queries, so it works for
-# every backend):
+# The adaptive pacer also collects once the garbage takes this much device memory (in bytes).
+const GC_GARBAGE = 256 * 2^20
+
+# The device memory in use, in bytes, or `nothing` if unknown. Extensions add methods for their
+# device. It is called through `invokelatest`, so that loading them doesn't invalidate the callers.
+_used_memory(::Type) = nothing
+
+# Adaptive cadence, driven by wall-clock timing and, where `_used_memory` is known, by memory:
 #   * A compute-bound step (longer than `GC_HIDE_S`) overlaps an incremental GC with its own
 #     GPU work, so the GC is effectively free — collect every step and keep memory minimal.
 #     (Timing a GC in isolation would *overestimate* its cost here, because the async frees
@@ -135,6 +141,9 @@ const GC_OVERHEAD = 0.02
 #   * A cheap step puts the GC on the critical path (the GPU is idle during it, so timing it in
 #     isolation is accurate). Collect only ~every `t_gc/(ε·t_step)` steps to hold the amortized
 #     cost near ε ≈ 2%.
+#   * Whatever the cadence, `GC_GARBAGE` bytes of garbage trigger a collection: a step of a few
+#     ms can leave hundreds of MiB (#2523). Steps that allocate that much are busy on the GPU for
+#     long enough to hide the GC.
 # An unusually slow step (typically the backend's own memory reclaim under pressure) halves the
 # interval to preempt further such stalls.
 mutable struct AutoGCPacer <: GCPacer
@@ -143,8 +152,19 @@ mutable struct AutoGCPacer <: GCPacer
     interval::Int     # current number of steps between collections
     since::Int
     seen::Int
+    devtype::Type
+    used::Int         # device memory in use after the first step since the last collection
 end
-AutoGCPacer() = AutoGCPacer(0.0, 0.0, 1, 0, GC_COUNT[])
+AutoGCPacer(devtype::Type = Nothing) = AutoGCPacer(0.0, 0.0, 1, 0, GC_COUNT[], devtype, 0)
+
+# Whether the steps since the first one after the last collection left `GC_GARBAGE` bytes. The
+# reference is that step, and not the collection itself, as CUDA.jl frees the collected arrays later.
+function _too_much_garbage!(pacer::AutoGCPacer)
+    used = Base.invokelatest(_used_memory, pacer.devtype)::Union{Int, Nothing}
+    used === nothing && return false
+    pacer.since == 1 && (pacer.used = used)
+    return used - pacer.used >= GC_GARBAGE
+end
 
 function maybe_gc!(pacer::AutoGCPacer, dt::Real, types::Tuple)
     count_step!(pacer)
@@ -164,7 +184,7 @@ function maybe_gc!(pacer::AutoGCPacer, dt::Real, types::Tuple)
         clamp(round(Int, pacer.t_gc / (GC_OVERHEAD * pacer.t_step)), 1, 4096)
     end
     pacer.interval = spike ? max(1, pacer.interval ÷ 2) : clamp(pacer.interval + 1, 1, base)
-    if pacer.since >= pacer.interval
+    if _too_much_garbage!(pacer) || pacer.since >= pacer.interval
         g0 = time_ns()
         run_gc!(pacer, false)
         gdt = (time_ns() - g0) / 1e9
@@ -181,9 +201,9 @@ end
 
 _pacing(gc_interval) = gc_interval === :auto || (gc_interval isa Integer && gc_interval > 0)
 
-_gc_pacer(gc_interval) =
+_gc_pacer(gc_interval, devtype) =
     !_pacing(gc_interval) ? NoGCPacer() :
-    gc_interval === :auto ? AutoGCPacer() : FixedGCPacer(gc_interval)
+    gc_interval === :auto ? AutoGCPacer(devtype) : FixedGCPacer(gc_interval)
 
 _paces(pacer::AutoGCPacer, gc_interval) = gc_interval === :auto
 _paces(pacer::FixedGCPacer, gc_interval) = gc_interval isa Integer && pacer.interval == gc_interval
@@ -216,7 +236,7 @@ function _step_pacer(param, devtype::Type, gc_interval::Union{Integer, Symbol})
         ref, pacer = get(STEP_PACERS, key, (WeakRef(), NoGCPacer()))
         ref.value === param && _paces(pacer, gc_interval) && return pacer
         _prune_step_pacers!()
-        pacer = _gc_pacer(gc_interval)
+        pacer = _gc_pacer(gc_interval, devtype)
         STEP_PACERS[key] = (WeakRef(param), pacer)
         return pacer
     end
@@ -369,7 +389,8 @@ where they make larger models train faster. The keyword `gc_interval` sets how o
 
 * `:auto` (the default): an incremental collection after each step that takes more than a few
   milliseconds, and less often after faster steps, so that collections take about 2% of the
-  training time;
+  training time. On NVIDIA GPUs, faster steps are also followed by one whenever they have left more
+  than 256 MiB to free;
 * an integer `n`: an incremental collection every `n` steps;
 * `0`: no collections.
 
