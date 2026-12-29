@@ -1,3 +1,74 @@
+# Non-empty sequences go through `NNlib.scan`. A sequence with no time steps is handled here,
+# since `NNlib.scan` requires a nonempty time axis.
+@inline _scan_recurrent(cell, x, state) = _isempty_seq(x) ? _scan_empty(cell, x, state) : NNlib.scan(cell, x, state; dims = 2)
+
+_isempty_seq(x) = size(x, 2) == 0
+
+ChainRulesCore.@non_differentiable _isempty_seq(::Any)
+
+# A sequence with no time steps gives an empty output and leaves the state alone. The cell is
+# not called: the output is made from the sizes given by `cell_outputsize`.
+_scan_empty(cell, x, state) = _scan_empty_output(cell, x, state), _scan_empty_state(cell, x, state)
+
+# The cells turn a vector state into a matrix for a batched input and promote the state eltype
+# with the input, so on an empty sequence the state comes back with the shape and eltype it
+# would have after a step, as for a non-empty sequence. The values are those of `state`.
+function _scan_empty_state(cell, x, state)
+  _empty_state(state, Base.tail(Base.tail(size(x))), _scan_eltype(cell, x, state))
+end
+
+_empty_state(s::AbstractArray, batch, ::Type{T}) where {T} = s .+ _state_zeros(s, batch, T)
+_empty_state(s::Tuple, batch, ::Type{T}) where {T} = map(si -> _empty_state(si, batch, T), s)
+_empty_state(s, batch, ::Type{T}) where {T} = s
+
+_state_zeros(s::AbstractArray, batch, ::Type{T}) where {T} = fill!(similar(s, T, size(s, 1), batch...), zero(T))
+ChainRulesCore.@non_differentiable _state_zeros(::Any...)
+
+function _scan_empty_output(cell, x, state)
+  xsize = (size(x, 1), Base.tail(Base.tail(size(x)))...)
+  ysize = cell_outputsize(cell, xsize, state)
+  return similar(x, _scan_eltype(cell, x, state), first(ysize), 0, Base.tail(ysize)...)
+end
+
+ChainRulesCore.@non_differentiable _scan_empty_output(::Any...)
+
+_scan_eltype(cell, x, state) = promote_type(eltype(x), eltype(_state_output(state)))
+
+_state_output(state::AbstractArray) = state
+_state_output(state::Tuple) = _state_output(first(state))
+_state_output(state) = throw(ArgumentError(
+  "can't tell the output size of the cell from a state of type $(typeof(state)); \
+   define `Flux.cell_outputsize` for the cell to process sequences with no time steps"))
+
+"""
+    Flux.cell_outputsize(cell, xsize, state) -> Dims
+
+The size of the output of `cell` for one time step, given the size `xsize` of the input step,
+such as `(in,)` or `(in, batch_size)`, and the `state`, without calling the cell.
+
+[`Recurrence`](@ref), [`RNN`](@ref), [`LSTM`](@ref), [`GRU`](@ref) and [`GRUv3`](@ref) use it to
+give an output of size `out × 0 × batch_size` for an input with no time steps.
+The default reads the output dimension from the state, or from the first array of a tuple
+state, as for `(h, c)`: `(size(h, 1), xsize[2:end]...)`.
+A custom cell whose output doesn't have the size of its state should add a method.
+
+# Examples
+```jldoctest
+julia> Flux.cell_outputsize(LSTMCell(2 => 3), (2, 4), Flux.initialstates(LSTMCell(2 => 3)))
+(3, 4)
+
+julia> struct Twice{C}; cell::C; end  # returns the output of `cell` stacked twice
+
+julia> (m::Twice)(x, state) = let (y, st) = m.cell(x, state); (vcat(y, y), st) end
+
+julia> Flux.cell_outputsize(m::Twice, xsize, state) = (2, 1) .* Flux.cell_outputsize(m.cell, xsize, state)
+
+julia> size(Recurrence(Twice(RNNCell(2 => 3)))(rand(Float32, 2, 0, 4), zeros(Float32, 3, 4)))
+(6, 0, 4)
+```
+"""
+cell_outputsize(cell, xsize, state) = (size(_state_output(state), 1), Base.tail(xsize)...)
+
 # Like `chunk(x, n; dims = 1)` but type stable (JuliaML/MLUtils.jl#260), returning a tuple of views.
 function _chunk1(x::AbstractArray{T,N}, ::Val{n}) where {T,N,n}
   k = size(x, 1) ÷ n
@@ -28,6 +99,8 @@ The `state` should be a valid state for the recurrent cell. If not provided, it 
 `Flux.initialstates(cell)`.
 
 The output is an array of size `out x len x batch_size`, where `out` is the output dimension of the cell.
+If a custom `cell` returns an output whose first dimension differs from the size of its state,
+define [`Flux.cell_outputsize`](@ref) so that empty sequences (length 0) produce the right output size.
 
 The operation performed is semantically equivalent to the following code:
 ```julia
@@ -73,11 +146,11 @@ end
 _recurrence_initialstates(cell, x) = initialstates(cell)
 
 function (rnn::Recurrence{false})(x::AbstractArray, state)
-  first(NNlib.scan(rnn.cell, x, state; dims = 2))
+  first(_scan_recurrent(rnn.cell, x, state))
 end
 
 function (rnn::Recurrence{true})(x::AbstractArray, state)
-  NNlib.scan(rnn.cell, x, state; dims = 2)
+  _scan_recurrent(rnn.cell, x, state)
 end
 
 function Functors.functor(::Type{<:Recurrence{S}}, rnn) where {S}
@@ -302,14 +375,14 @@ function (rnn::RNN{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
   # [x] = [in, L] or [in, L, B]
   # [h] = [out] or [out, B]
-  return first(NNlib.scan(rnn.cell, x, h; dims = 2))
+  return first(_scan_recurrent(rnn.cell, x, h))
 end
 
 function (rnn::RNN{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
   # [x] = [in, L] or [in, L, B]
   # [h] = [out] or [out, B]
-  return NNlib.scan(rnn.cell, x, h; dims = 2)
+  return _scan_recurrent(rnn.cell, x, h)
 end
 
 function Functors.functor(rnn::RNN{S}) where {S}
@@ -521,12 +594,12 @@ end
 
 function (lstm::LSTM{false})(x::AbstractArray, state0)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(NNlib.scan(lstm.cell, x, state0; dims = 2))
+  return first(_scan_recurrent(lstm.cell, x, state0))
 end
 
 function (lstm::LSTM{true})(x::AbstractArray, state0)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return NNlib.scan(lstm.cell, x, state0; dims = 2)
+  return _scan_recurrent(lstm.cell, x, state0)
 end
 
 function Functors.functor(lstm::LSTM{S}) where {S}
@@ -715,12 +788,12 @@ end
 
 function (gru::GRU{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(NNlib.scan(gru.cell, x, h; dims = 2))
+  return first(_scan_recurrent(gru.cell, x, h))
 end
 
 function (gru::GRU{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return NNlib.scan(gru.cell, x, h; dims = 2)
+  return _scan_recurrent(gru.cell, x, h)
 end
 
 function Functors.functor(gru::GRU{S}) where {S}
@@ -913,12 +986,12 @@ end
 
 function (gru::GRUv3{false})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return first(NNlib.scan(gru.cell, x, h; dims = 2))
+  return first(_scan_recurrent(gru.cell, x, h))
 end
 
 function (gru::GRUv3{true})(x::AbstractArray, h)
   @assert ndims(x) == 2 || ndims(x) == 3
-  return NNlib.scan(gru.cell, x, h; dims = 2)
+  return _scan_recurrent(gru.cell, x, h)
 end
 
 function Functors.functor(gru::GRUv3{S}) where {S}
@@ -930,3 +1003,9 @@ end
 function Base.show(io::IO, m::GRUv3)
   print(io, "GRUv3(", size(m.cell.Wi, 2), " => ", size(m.cell.Wi, 1) ÷ 3, ")")
 end
+
+# The built-in cells give their output size and eltype from their weights.
+const _BuiltinCell = Union{RNNCell, LSTMCell, GRUCell, GRUv3Cell}
+cell_outputsize(cell::_BuiltinCell, xsize, state) = (size(cell.Wh, 2), Base.tail(xsize)...)
+_scan_eltype(cell::_BuiltinCell, x, state) =
+  promote_type(eltype(x), eltype(cell.Wh), eltype(_state_output(state)))
