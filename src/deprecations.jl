@@ -291,7 +291,7 @@ function (mha::MultiHeadAttention)(q_in::A3, k_in::A3, v_in::A3,
   v = _split_heads(mha.v_proj(v_in), mha.nheads)  # [v] = [v_head_dim, nheads, kv_len, batch_size]
   x, α = NNlib.scaled_dot_product_attention_with_weights(q, k, v, bias; mask, fdrop=mha.attn_drop)
   # [α] = [kv_len, q_len, nheads, batch_size]
-  x = mha.out_proj(reshape(x, :, size(x)[3:end]...))
+  x = mha.out_proj(_merge_heads(x))
   # [x] = [out_dim, q_len, batch_size]
   return x, α
 end
