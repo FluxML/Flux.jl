@@ -122,7 +122,7 @@ In this section, you can find information on the following:
 
 * [How to file a bug report](#how-to-file-a-bug-report)
 * [How to submit a contribution](#how-to-submit-a-contribution)
-* [Flux source code organisation](#flux-source-code-organisation)
+* [Flux source code organization](#flux-source-code-organization)
 
 ### How to file a bug report
 
