@@ -229,6 +229,67 @@ end
     test_gradients(Attention(dim; nheads, is_causal = true), q)
     test_gradients(Attention(8; nheads = 4, nkvheads = 2), rand(Float32, (8, len, batch_size)))
   end
+
+  @testset "empty dimensions" begin
+    a = Attention(8; nheads = 2)
+    q_empty = zeros(Float32, 8, 0, 2)
+    b_empty = zeros(Float32, 8, 3, 0)
+    both_empty = zeros(Float32, 8, 0, 0)
+    x_2d_empty = zeros(Float32, 8, 0)
+    q_nonempty = ones(Float32, 8, 3, 2)
+
+    # Head splitting and merging preserve feature dimensions on all Julia versions
+    @test size(Flux._split_heads(a.q_proj(q_empty), 2)) == (4, 2, 0, 2)
+    @test size(Flux._split_heads(a.q_proj(b_empty), 2)) == (4, 2, 3, 0)
+    @test size(Flux._split_heads(a.q_proj(x_2d_empty), 2)) == (4, 2, 0)
+    @test size(Flux._split_heads(zeros(Float32, 8, 0, 2, 3), 2)) == (4, 2, 0, 2, 3)
+    @test eltype(Flux._split_heads(zeros(Float16, 8, 0, 2), 2)) === Float16
+    @test size(Flux._merge_heads(zeros(Float32, 4, 2, 0, 2))) == (8, 0, 2)
+    @test size(Flux._merge_heads(zeros(Float32, 4, 2, 3, 0))) == (8, 3, 0)
+    @test size(Flux._merge_heads(zeros(Float32, 4, 2, 0))) == (8, 0)
+    @test size(Flux._merge_heads(Flux._split_heads(a.q_proj(q_empty), 2))) == (8, 0, 2)
+
+    # Empty batch (seq_len > 0) works on all Julia versions
+    @test size(a(b_empty)) == (8, 3, 0)
+    @test size(a(zeros(Float32, 8, 3, 0, 2))) == (8, 3, 0, 2)
+    y_b, α_b = attention_with_weights(a, b_empty)
+    @test size(y_b) == (8, 3, 0)
+    @test size(α_b) == (3, 3, 2, 0)
+    @test outputsize(a, (8, 3, 0); padbatch = false) == (8, 3, 0)
+    g_b = Flux.gradient((m, x) -> sum(m(x)), a, b_empty)
+    @test size(g_b[2]) == (8, 3, 0)
+    @test !any(isnan, g_b[2])
+    @test size(g_b[1].q_proj.weight) == (8, 8)
+    @test !any(isnan, g_b[1].q_proj.weight)
+
+    # On Julia 1.10, NNlib.collapse_batch_dims uses `reshape(..., :)`, which throws
+    # `DivideError` when `seq_len == 0` (`divrem(0, 0)`). On Julia 1.11+, self-attention
+    # and matching empty cross-attention succeed once Flux preserves head/feature dims.
+    if VERSION >= v"1.11"
+      @test size(a(q_empty)) == (8, 0, 2)
+      @test size(a(both_empty)) == (8, 0, 0)
+      @test size(a(x_2d_empty)) == (8, 0)
+      @test size(a(zeros(Float32, 8, 0, 2, 3))) == (8, 0, 2, 3)
+      @test size(a(q_empty, q_empty)) == (8, 0, 2)
+      y_q, α_q = attention_with_weights(a, q_empty)
+      @test size(y_q) == (8, 0, 2)
+      @test size(α_q) == (0, 0, 2, 2)
+      @test outputsize(a, (8, 0, 2); padbatch = false) == (8, 0, 2)
+      @test outputsize(a, (8, 0); padbatch = false) == (8, 0)
+      g_q = Flux.gradient((m, x) -> sum(m(x)), a, q_empty)
+      @test size(g_q[2]) == (8, 0, 2)
+      @test !any(isnan, g_q[2])
+      @test size(g_q[1].q_proj.weight) == (8, 8)
+      @test !any(isnan, g_q[1].q_proj.weight)
+    else
+      @test_skip size(a(q_empty)) == (8, 0, 2)
+    end
+
+    # NNlib.collapse_batch_dims collapses batch dim of the empty side to 0, causing a
+    # batch-size mismatch in `batched_mul` when only one of q_len/kv_len is 0.
+    @test_skip size(a(q_nonempty, q_empty)) == (8, 3, 2)
+    @test_skip size(a(q_empty, q_nonempty)) == (8, 0, 2)
+  end
 end
 
 @testset "MultiHeadAttention (deprecated)" begin
@@ -308,5 +369,27 @@ end
     attn3 = Attention(dim; nheads)
     Flux.loadmodel!(attn3, Flux.state(mha))
     @test attn3(q, k, v) ≈ y0
+  end
+
+  @testset "empty dimensions" begin
+    b_empty = zeros(Float32, dim, len, 0)
+    y_b, α_b = mha(b_empty)
+    @test size(y_b) == (dim, len, 0)
+    @test size(α_b) == (len, len, nheads, 0)
+    g_b = Flux.gradient((m, x) -> sum(first(m(x))), mha, b_empty)
+    @test size(g_b[2]) == (dim, len, 0)
+    @test !any(isnan, g_b[2])
+
+    q_empty = zeros(Float32, dim, 0, batch_size)
+    if VERSION >= v"1.11"
+      y_q, α_q = mha(q_empty)
+      @test size(y_q) == (dim, 0, batch_size)
+      @test size(α_q) == (0, 0, nheads, batch_size)
+      g_q = Flux.gradient((m, x) -> sum(first(m(x))), mha, q_empty)
+      @test size(g_q[2]) == (dim, 0, batch_size)
+      @test !any(isnan, g_q[2])
+    else
+      @test_skip size(first(mha(q_empty))) == (dim, 0, batch_size)
+    end
   end
 end

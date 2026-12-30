@@ -256,8 +256,8 @@ function _project_qkv(m::Attention, q_in, k_in, v_in)
   return q, k, v
 end
 
-_split_heads(x, nheads) = reshape(x, :, nheads, size(x)[2:end]...)
-_merge_heads(x) = reshape(x, :, size(x)[3:end]...)
+_split_heads(x, nheads) = reshape(x, size(x, 1) ÷ nheads, nheads, size(x)[2:end]...)
+_merge_heads(x) = reshape(x, size(x, 1) * size(x, 2), size(x)[3:end]...)
 
 # This has to be differentiated through: `within_gradient` is true only inside its rrule.
 _dropout_active(d::Dropout, x) = d.p > 0 && _isactive(d, x)
