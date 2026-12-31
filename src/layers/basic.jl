@@ -795,11 +795,11 @@ Embedding(weight::AbstractMatrix; padding_idx = nothing) = Embedding(weight, pad
 
 (m::Embedding)(x::Integer) = _mask_padding(m.weight[:, x], x, m.padding_idx)
 (m::Embedding)(x::AbstractVector) = _mask_padding(NNlib.gather(m.weight, x), x, m.padding_idx)
-(m::Embedding)(x::AbstractArray) = reshape(m(vec(x)), :, size(x)...)
+(m::Embedding)(x::AbstractArray) = reshape(m(vec(x)), size(m.weight, 1), size(x)...)  # avoids 0/0 when size(x) contains a zero
 
 (m::Embedding)(x::AbstractVector{Bool}) = _mask_padding(m.weight * x, x, m.padding_idx)  # usually OneHotVector
 (m::Embedding)(x::AbstractMatrix{Bool}) = _mask_padding(m.weight * x, x, m.padding_idx)  # usually OneHotMatrix
-(m::Embedding)(x::AbstractArray{Bool}) = reshape(m(reshape(x, size(x,1), :)), :, size(x)[2:end]...)
+(m::Embedding)(x::AbstractArray{Bool}) = reshape(m(reshape(x, size(x,1), :)), size(m.weight, 1), size(x)[2:end]...)
 
 # `padding_idx === nothing`: no masking. Otherwise the output entries corresponding to
 # the padding index are multiplied by zero, which also zeros their gradient w.r.t. `weight`
@@ -958,10 +958,16 @@ EmbeddingBag(weight::AbstractMatrix) = EmbeddingBag(weight, mean)
 (m::EmbeddingBag)(hot::AbstractVector{Bool}) = error("EmbeddingBag not defined for a one-hot vector")
 
 # These two could be stack(m, bags), but no AD support yet. (Gradient for weight quite inefficient here.)
-(m::EmbeddingBag)(bags::AbstractVector{<:AbstractVector}) = reduce(hcat, m.(bags))
-(m::EmbeddingBag)(bags::AbstractArray{<:AbstractVector}) = reshape(m(vec(bags)), :, size(bags)...)
+function (m::EmbeddingBag)(bags::AbstractVector{<:AbstractVector})
+  isempty(bags) && return similar(m.weight, size(m.weight, 1), 0)
+  return reduce(hcat, m.(bags))
+end
+(m::EmbeddingBag)(bags::AbstractArray{<:AbstractVector}) = reshape(m(vec(bags)), size(m.weight, 1), size(bags)...)
 
-(m::EmbeddingBag)(bags::AbstractArray{<:AbstractMatrix{Bool}}) = reshape(reduce(hcat, m.(vec(bags))), :, size(bags)...)
+function (m::EmbeddingBag)(bags::AbstractArray{<:AbstractMatrix{Bool}})
+  isempty(bags) && return similar(m.weight, size(m.weight, 1), size(bags)...)
+  return reshape(reduce(hcat, m.(vec(bags))), size(m.weight, 1), size(bags)...)
+end
 
 function Base.show(io::IO, m::EmbeddingBag)
   print(io, "EmbeddingBag(", size(m.weight, 2), " => ", size(m.weight, 1), ")")

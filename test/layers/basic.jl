@@ -349,6 +349,22 @@
     y3 = m(x3)
     @test size(y3) == (embed_size, 3, 4)
 
+    # zero-sized batch/sequence dimensions should preserve embed_size (avoid 0/0 in reshape)
+    @testset "empty dimensions" begin
+      @test size(m(Int[])) == (embed_size, 0)
+      @test size(m(zeros(Int, 3, 0))) == (embed_size, 3, 0)
+      @test size(m(zeros(Int, 0, 3))) == (embed_size, 0, 3)
+      @test size(m(zeros(Int, 3, 0, 4))) == (embed_size, 3, 0, 4)
+      @test size(m(zeros(Int, 0, 0))) == (embed_size, 0, 0)
+      @test size(m(Flux.onehotbatch(Int[], 1:vocab_size))) == (embed_size, 0)
+      @test size(m(Flux.onehotbatch(zeros(Int, 3, 0), 1:vocab_size))) == (embed_size, 3, 0)
+      @test size(m(Flux.onehotbatch(zeros(Int, 0, 3, 4), 1:vocab_size))) == (embed_size, 0, 3, 4)
+      @test size(m(falses(vocab_size, 3, 0))) == (embed_size, 3, 0)
+      @test size(m(falses(vocab_size, 0, 3, 4))) == (embed_size, 0, 3, 4)
+      @test size(Chain(m, Dense(embed_size => 6))(zeros(Int, 3, 0))) == (6, 3, 0)
+      @test size(Chain(m, LayerNorm(embed_size))(Flux.onehotbatch(zeros(Int, 3, 0), 1:vocab_size))) == (embed_size, 3, 0)
+    end
+
     @testset "padding_idx" begin
       pad = 2
       m = Embedding(vocab_size => embed_size, padding_idx=pad)
@@ -464,6 +480,22 @@
       @test y2 isa Vector{Float32}
       @test y2 ≈ vec(reduction(z2, dims=2))
       @test_throws DimensionMismatch emb_bag(Flux.OneHotMatrix(1:5, 1000))
+
+      # zero-sized dimensions should preserve embed_size
+      @test size(emb_bag(zeros(Int, 3, 0))) == (embed_size, 0)
+      if reduction === maximum
+        @test_throws ArgumentError emb_bag(zeros(Int, 0, 2))
+      else
+        @test size(emb_bag(zeros(Int, 0, 2))) == (embed_size, 2)
+      end
+      @test size(emb_bag(zeros(Int, 3, 0, 4))) == (embed_size, 0, 4)
+      @test size(emb_bag(Flux.onehotbatch(zeros(Int, 3, 0), 1:vocab_size))) == (embed_size, 0)
+      @test size(emb_bag(falses(vocab_size, 3, 0))) == (embed_size, 0)
+      @test size(emb_bag(Vector{Int}[])) == (embed_size, 0)
+      @test size(emb_bag(Array{Vector{Int}}(undef, 2, 0))) == (embed_size, 2, 0)
+      @test size(emb_bag(Matrix{Bool}[])) == (embed_size, 0)
+      @test size(emb_bag(Array{Matrix{Bool}}(undef, 2, 0))) == (embed_size, 2, 0)
+      @test size(emb_bag(Matrix{Bool}[Flux.OneHotMatrix(rand(1:vocab_size, 2), vocab_size) for _ in 1:2, _ in 1:3])) == (embed_size, 2, 3)
     end
   end
 end
