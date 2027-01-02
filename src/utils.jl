@@ -776,9 +776,10 @@ function plateau(f, width; distance = -, init_score = Inf, min_dist = 1f-6)
     (args...; kwargs...) -> begin
       score = f(args...; kwargs...)
       Δ = abs(distance(last_score, score))
-      last_score = score
+      # `Δ` is NaN for a NaN score, which counts as no change and must not become the last score
+      isnan(Δ) || (last_score = score)
 
-      return !(Δ > min_dist)  # also true when `Δ` is NaN
+      return !(Δ > min_dist)
     end
   end
 

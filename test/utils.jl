@@ -687,6 +687,12 @@ end
 
     trigger = Flux.plateau(identity, 3)
     @test findfirst(trigger, [2.0, 1.0, NaN, NaN, NaN]) == 5
+
+    # the score after a NaN is compared with the one before it
+    trigger = Flux.plateau(identity, 2)
+    @test map(trigger, [1.0, 2.0, NaN, 5.0, 6.0]) == falses(5)
+    trigger = Flux.plateau(identity, 2)
+    @test findfirst(trigger, [1.0, 2.0, NaN, 2.0]) == 4
   end
 end
 
