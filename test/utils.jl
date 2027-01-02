@@ -527,6 +527,32 @@ end
   @test c[1].testing
   trainmode!(c)
   @test !c[1].testing
+
+  @testset "sub-layers which aren't trainable" begin
+    struct FrozenBackbone{B,H}
+      backbone::B
+      head::H
+    end
+    (m::FrozenBackbone)(x) = m.head(m.backbone(x))
+    Flux.@layer FrozenBackbone trainable=(head,)
+
+    m = FrozenBackbone(Chain(Dense(4 => 4), BatchNorm(4), Dropout(0.5)), Dense(4 => 2))
+    bn, drop = m.backbone[2], m.backbone[3]
+    x = randn(Float32, 4, 8)
+
+    @test testmode!(m) === m
+    @test bn.active === drop.active === false
+    gradient(m -> sum(m(x)), m)
+    @test iszero(bn.μ)  # test mode doesn't update the statistics
+
+    trainmode!(m)
+    @test bn.active === drop.active === true
+    m(x)
+    @test !iszero(bn.μ)
+
+    testmode!(m, :auto)
+    @test bn.active === drop.active === nothing
+  end
 end
 
 @testset "modules" begin
