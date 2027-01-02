@@ -649,6 +649,21 @@ end
       es = Flux.early_stopping(identity, 3; min_dist = 3)
       @test findfirst(es, [0, -3, -6, -9, -12]) == 4  # improving by exactly min_dist counts
     end
+
+    @testset "NaN score" begin
+      # a diverged training is not an improvement
+      es = Flux.early_stopping(identity, 3)
+      @test findfirst(es, [2.0, 1.0, NaN, NaN, NaN, NaN]) == 5
+
+      # and NaN doesn't replace the best score
+      es = Flux.early_stopping(identity, 3)
+      @test findfirst(es, [1.0, NaN, 2.0, 3.0, 4.0]) == 4
+      es = Flux.early_stopping(identity, 3)
+      @test findfirst(es, [3.0, NaN, 2.0, NaN, 1.0]) === nothing  # still improves
+
+      es = Flux.early_stopping(identity, 3; distance = (best_score, score) -> score - best_score, init_score = -Inf)
+      @test findfirst(es, [0.5, 0.6, NaN, NaN, NaN]) == 5
+    end
   end
 
   @testset "plateau" begin
@@ -669,6 +684,9 @@ end
     # a constant score is a plateau, also with min_dist = 0
     trigger = Flux.plateau(identity, 3; min_dist = 0)
     @test findfirst(_ -> trigger(1.0), 1:100) == 4
+
+    trigger = Flux.plateau(identity, 3)
+    @test findfirst(trigger, [2.0, 1.0, NaN, NaN, NaN]) == 5
   end
 end
 
