@@ -704,6 +704,8 @@ Return a function that internally counts by one when
 If the count is greater than or equal to `delay`,
 the function returns `true`, otherwise it returns `false`.
 The count is reset when `distance(best_score, f(...)) > min_dist`.
+A `NaN` score counts as no improvement, so the function also returns `true`
+when a training diverges.
 
 # Examples
 ```jldoctest
@@ -729,9 +731,10 @@ function early_stopping(f, delay; distance = -, init_score = Inf, min_dist = 0)
     (args...; kwargs...) -> begin
       score = f(args...; kwargs...)
       Δ = distance(best_score, score)
-      best_score = Δ < 0 ? best_score : score
+      # `Δ` is NaN for a NaN score, which is no improvement and must not become the best score
+      best_score = Δ >= 0 ? score : best_score
 
-      return Δ <= min_dist
+      return !(Δ > min_dist)
     end
   end
 
@@ -747,6 +750,7 @@ Return a function that internally counts by one when
 If the count is greater than or equal to `width`,
 the function returns `true`, otherwise it returns `false`.
 The count is reset when `abs(distance(last_score, f(...))) > min_dist`.
+A `NaN` score counts as no change.
 
 # Examples
 ```jldoctest
@@ -772,9 +776,10 @@ function plateau(f, width; distance = -, init_score = Inf, min_dist = 1f-6)
     (args...; kwargs...) -> begin
       score = f(args...; kwargs...)
       Δ = abs(distance(last_score, score))
-      last_score = score
+      # `Δ` is NaN for a NaN score, which counts as no change and must not become the last score
+      isnan(Δ) || (last_score = score)
 
-      return Δ <= min_dist
+      return !(Δ > min_dist)
     end
   end
 

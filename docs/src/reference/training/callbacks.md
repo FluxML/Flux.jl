@@ -37,11 +37,11 @@ The keyword argument `distance` of `early_stopping` is a function of the form `d
 # create a pseudo-accuracy that increases by 0.01 each time from 0 to 1
 # we call this like acc()
 acc = let v = 0
-  () -> v = max(1, v + 0.01)
+  () -> v = min(1, v + 0.01)
 end
 
 # create an early stopping trigger for accuracy
-es = early_stopping(acc, 3; delta = (best_score, score) -> score - best_score, init_score = -Inf)
+es = early_stopping(acc, 3; distance = (best_score, score) -> score - best_score, init_score = -Inf)
 
 # this will iterate until the 10th epoch
 for epoch in 1:10
