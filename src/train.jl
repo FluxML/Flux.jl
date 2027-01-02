@@ -407,7 +407,7 @@ function train!(loss, adtype::Union{Nothing, AbstractADType}, model, data, opt_s
                                 For more control use a loop with `gradient` and `update!`.""")
     _check_gc_interval(gc_interval)
 
-    Flux.trainmode!(model)
+    Flux._trainmode_trainable!(model)
 
     # Resolve the AD backend and the Reactant flag exactly once here (not per batch), then thread both
     # into the per-step worker below. On a Reactant device the fused step is compiled; the caching

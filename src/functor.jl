@@ -10,6 +10,8 @@ it back into train mode during training phase, using [`trainmode!`](@ref).
 
 This reaches every layer within the model, including those left out of
 `Flux.trainable`, whose parameters are not updated during training.
+[`Flux.train!`](@ref) places only the trainable ones in train mode, so that a frozen part
+of the model, such as a pretrained backbone, can stay in test mode.
 
 There is an optional second argument, which takes a symbol `:auto` to
 reset all layers back to the default automatic mode.
@@ -56,6 +58,19 @@ Opposite to [`testmode!`](@ref), see further details there.
 trainmode!(m) = testmode!(m, false)
 trainmode!(m, mode::Symbol) = testmode!(m, mode)
 trainmode!(m, ::Nothing) = testmode!(m, nothing)  # why do we have so much API?
+
+# Used by `train!`. Like `trainmode!(m)`, but walks `trainable`, so that a frozen sub-layer keeps the
+# mode it was given. A type with its own method, such as `Dropout`, is a layer rather than a container.
+function _trainmode_trainable!(m)
+  T = typeof(m)
+  if which(testmode!, Tuple{T, Bool}) === which(testmode!, Tuple{Any, Any}) &&
+      which(trainmode!, Tuple{T}) === which(trainmode!, Tuple{Any})
+    foreach(_trainmode_trainable!, trainable(m))
+  else
+    trainmode!(m)
+  end
+  return m
+end
 
 
 

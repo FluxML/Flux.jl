@@ -198,6 +198,25 @@ end
 const FAKE_USED_MEMORY = Ref(0)
 Flux.Train._used_memory(::Type{Val{:fake}}) = FAKE_USED_MEMORY[]
 
+@testset "Flux.train! keeps the mode of frozen sub-layers" begin
+  struct FrozenEncoder{E,H}
+    encoder::E
+    head::H
+  end
+  (m::FrozenEncoder)(x) = m.head(m.encoder(x))
+  Flux.@layer FrozenEncoder trainable=(head,)
+
+  m = FrozenEncoder(Chain(Dense(4 => 4), BatchNorm(4), Dropout(0.5)), Chain(BatchNorm(4), Dropout(0.5), Dense(4 => 1)))
+  testmode!(m)
+  data = [(randn(Float32, 4, 8), randn(Float32, 1, 8)) for _ in 1:3]
+  Flux.train!((m, x, y) -> Flux.mse(m(x), y), m, data, Flux.setup(Adam(), m))
+
+  @test m.encoder[2].active === m.encoder[3].active === false
+  @test iszero(m.encoder[2].μ)
+  @test m.head[1].active === m.head[2].active === true
+  @test !iszero(m.head[1].μ)
+end
+
 @testset "paced GC" begin
   T = Flux.Train
   gpu = Flux.CUDADevice   # the pacer only looks at the device type, so no GPU is needed
