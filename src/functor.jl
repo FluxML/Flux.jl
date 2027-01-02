@@ -8,6 +8,9 @@ some other regularisation layers.
 If you manually set a model into test mode, you need to manually place
 it back into train mode during training phase, using [`trainmode!`](@ref).
 
+This reaches every layer within the model, including those left out of
+`Flux.trainable`, whose parameters are not updated during training.
+
 There is an optional second argument, which takes a symbol `:auto` to
 reset all layers back to the default automatic mode.
 
@@ -39,7 +42,8 @@ function testmode!(m, mode)
   else
     throw(ArgumentError(lazy"testmode! does not accept $(repr(mode)) as the 2nd argument"))
   end
-  foreach(x -> testmode!(x, inactive), trainable(m))
+  # `children`, not `trainable`: a frozen sub-layer still has a mode, e.g. a `BatchNorm` its statistics
+  foreach(x -> testmode!(x, inactive), Functors.children(m))
   m
 end
 
